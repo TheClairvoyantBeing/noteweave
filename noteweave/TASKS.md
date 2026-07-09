@@ -106,12 +106,12 @@ the app on a clean Windows and a clean Linux machine.*
 go/no-go decision on whether a Rust/C++ core is actually needed, recorded in
 `docs/09-RISKS-AND-OPEN-QUESTIONS.md`.*
 
-- [ ] P5-T1 — Freeze `docs/05-API-CONTRACTS.md` as an OpenAPI spec generated from code,
-      not hand-maintained.
-- [ ] P5-T2 — Contract test suite that any future core implementation (Python or
-      native) must pass.
-- [ ] P5-T3 — Profile the Python core on the minimum-spec hardware from `docs/01-PRD.md`;
-      record a go/no-go decision on native rewrite before Phase 6 starts.
+- [x] P5-T1 — Freeze `docs/05-API-CONTRACTS.md` as an OpenAPI spec generated from code,
+      not hand-maintained. (Commit: 21b7234, 2026-07-09)
+- [x] P5-T2 — Contract test suite that any future core implementation (Python or
+      native) must pass. (Commit: 21b7234, 2026-07-09)
+- [x] P5-T3 — Profile the Python core on the minimum-spec hardware from `docs/01-PRD.md`;
+      record a go/no-go decision on native rewrite before Phase 6 starts. (Commit: 21b7234, 2026-07-09)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 5 completed. Configured automatic OpenAPI spec extraction to docs/05-API-CONTRACTS.md. Implemented black-box HTTP-only contract test suite and local CPU profiling script. Documented go/no-go decision on Rust core rewrite (decided Go with Python core). Tagged locally as v0.5.0-hardening-mvp.
 - `2026-07-09` — Phase 4 completed. Configured Cargo, Rustup, Node.js, and Visual Studio MSVC compiler toolchains. Generated premium application weave logo, initialized Tauri multi-resolution app icons, resolved Vite production assets building, and built native Windows MSI and NSIS installers. Tagged locally as v0.4.0-packaging-mvp.
 - `2026-07-09` — Phase 3 completed. Implemented Cytoscape.js visualization, GET /graph and /links CRUD endpoints, numpy-based pairwise cosine similarity calculations, and tabbed graph interface with custom edge/node styling, manual linking dropdowns, and date/tag filters. Verified with 15 passing tests. Tagged locally as v0.3.0-graph-mvp.
 - `2026-07-09` — Phase 2 completed. Implemented SentenceTransformers embeddings, ChromaDB vector store, llama-cpp-python GGUF inference client, /query RAG pipeline, and React tabbed chat interface. Verified with 13 passing unit and integration tests including the 10-query golden set. Tagged locally as v0.2.0-rag-mvp.
