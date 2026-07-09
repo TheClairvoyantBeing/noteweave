@@ -8,7 +8,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from core.audio import AudioRecorder
+from fastapi import FastAPI, HTTPException, status
+from pydantic import BaseModel
 
 
 def get_app_data_dir() -> Path:
@@ -44,6 +46,14 @@ def find_free_port() -> int:
         return s.getsockname()[1]
 
 
+class StopRecordRequest(BaseModel):
+    session_id: str
+
+
+# Instantiate global audio recorder
+recorder = AudioRecorder()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manages the startup and shutdown lifecycle of the FastAPI application."""
@@ -72,6 +82,45 @@ def get_health() -> dict:
         dict: Standard status dictionary {"status": "ok"}.
     """
     return {"status": "ok"}
+
+
+@app.post("/record/start", status_code=status.HTTP_200_OK)
+def start_record() -> dict:
+    """Starts a local mic recording session.
+
+    Returns:
+        dict: {"session_id": "uuid"}.
+    """
+    try:
+        session_id = recorder.start_recording()
+        return {"session_id": session_id}
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": {"code": "BAD_REQUEST", "message": str(e)}},
+        )
+
+
+@app.post("/record/stop", status_code=status.HTTP_200_OK)
+def stop_record(req: StopRecordRequest) -> dict:
+    """Stops the active local mic recording session and saves to a WAV file.
+
+    Args:
+        req (StopRecordRequest): Request body containing the active session_id.
+
+    Returns:
+        dict: {"audio_path": "audio/2026-07-09_....wav"}.
+    """
+    try:
+        output_dir = get_app_data_dir() / "audio"
+        file_path = recorder.stop_recording(req.session_id, output_dir)
+        # Return path relative to the app data directory
+        return {"audio_path": f"audio/{file_path.name}"}
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
 
 
 if __name__ == "__main__":
