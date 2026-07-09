@@ -120,3 +120,24 @@ def test_api_notes_crud() -> None:
     # 6. Retrieve deleted note (GET /notes/{id}) should return 404
     response_deleted_get = client.get(f"/notes/{note_id}")
     assert response_deleted_get.status_code == 404
+
+
+@patch("core.main.recorder")
+@patch("core.main.transcriber")
+def test_notes_from_recording(mock_transcriber: patch, mock_recorder: patch) -> None:
+    """Verifies the stop -> transcribe -> create note chained API endpoint."""
+    mock_recorder.stop_recording.return_value = Path("/dummy/appdata/audio/rec.wav")
+    mock_transcriber.transcribe.return_value = {
+        "text": "Hello from mic recording",
+        "segments": [{"start": 0.0, "end": 2.0, "text": "Hello from mic recording"}],
+    }
+
+    response = client.post(
+        "/notes/from-recording", json={"session_id": "active-session-id"}
+    )
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["id"] is not None
+    assert payload["content"] == "Hello from mic recording"
+    assert payload["audio_path"] == "audio/rec.wav"
+    assert payload["transcript_raw"] == "Hello from mic recording"

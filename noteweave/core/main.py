@@ -36,6 +36,10 @@ class NoteUpdateRequest(BaseModel):
     tags: list[str] | None = None
 
 
+class NotesFromRecordingRequest(BaseModel):
+    session_id: str
+
+
 # Instantiate global audio recorder and transcriber
 recorder = AudioRecorder()
 transcriber = AudioTranscriber()
@@ -257,6 +261,51 @@ def delete_note_by_id_endpoint(note_id: str) -> dict:
             },
         )
     return {"deleted": True}
+
+
+@app.post("/notes/from-recording", status_code=status.HTTP_201_CREATED)
+def create_note_from_recording(req: NotesFromRecordingRequest) -> dict:
+    """Convenience endpoint stop -> transcribe -> create note in one call.
+
+    Args:
+        req (NotesFromRecordingRequest): Request body containing the recording session_id.
+
+    Returns:
+        dict: The created note object.
+    """
+    try:
+        # 1. Stop recording
+        output_dir = get_app_data_dir() / "audio"
+        file_path = recorder.stop_recording(req.session_id, output_dir)
+        rel_audio_path = f"audio/{file_path.name}"
+
+        # 2. Transcribe
+        transcription = transcriber.transcribe(file_path)
+        text = transcription["text"]
+
+        # 3. Create note
+        return create_note(
+            content=text,
+            title="",
+            tags=[],
+            audio_path=rel_audio_path,
+            transcript_raw=text,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
 
 
 if __name__ == "__main__":
