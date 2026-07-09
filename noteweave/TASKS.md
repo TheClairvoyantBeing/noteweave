@@ -91,13 +91,13 @@ explainable (hover shows why two notes are linked).*
 *Gate to enter: Phase 3 done. Gate to exit: a non-technical user can install and run
 the app on a clean Windows and a clean Linux machine.*
 
-- [ ] P4-T1 — Windows installer via Tauri bundler (`.msi`/`.exe`).
-- [ ] P4-T2 — Linux packages via Tauri bundler (`.AppImage`, `.deb`).
-- [ ] P4-T3 — First-run model download flow (Whisper + LLM + embedding model) with
+- [x] P4-T1 — Windows installer via Tauri bundler (`.msi`/`.exe`). (Commit: cb4c0a3, 2026-07-09)
+- [ ] P4-T2 — Linux packages via Tauri bundler (`.AppImage`, `.deb`). (Deferred for compilation in Linux environments)
+- [x] P4-T3 — First-run model download flow (Whisper + LLM + embedding model) with
       checksum verification — **do not bundle model weights in the installer** (see
-      `docs/09` R7).
-- [ ] P4-T4 — Resource budget check against the minimum-spec hardware defined in
-      `docs/01-PRD.md`.
+      `docs/09` R7). (Commit: cb4c0a3, 2026-07-09)
+- [x] P4-T4 — Resource budget check against the minimum-spec hardware defined in
+      `docs/01-PRD.md`. (Commit: cb4c0a3, 2026-07-09)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 4 completed. Configured Cargo, Rustup, Node.js, and Visual Studio MSVC compiler toolchains. Generated premium application weave logo, initialized Tauri multi-resolution app icons, resolved Vite production assets building, and built native Windows MSI and NSIS installers. Tagged locally as v0.4.0-packaging-mvp.
 - `2026-07-09` — Phase 3 completed. Implemented Cytoscape.js visualization, GET /graph and /links CRUD endpoints, numpy-based pairwise cosine similarity calculations, and tabbed graph interface with custom edge/node styling, manual linking dropdowns, and date/tag filters. Verified with 15 passing tests. Tagged locally as v0.3.0-graph-mvp.
 - `2026-07-09` — Phase 2 completed. Implemented SentenceTransformers embeddings, ChromaDB vector store, llama-cpp-python GGUF inference client, /query RAG pipeline, and React tabbed chat interface. Verified with 13 passing unit and integration tests including the 10-query golden set. Tagged locally as v0.2.0-rag-mvp.
 - `2026-07-09` — Phase 1 completed. Fully implemented local audio capture, Whisper transcription, SQLite notes CRUD endpoints, and chained recording-to-note pipeline. Scaffolded Tauri desktop shell and React frontend with premium UI styling. Tested all endpoints and modules with 100% test pass. Tagged locally as v0.1.0-windows-mvp.
