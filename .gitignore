@@ -1,0 +1,51 @@
+# --- Python (core service) ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# --- Node / Tauri frontend ---
+node_modules/
+dist/
+build/
+ui-desktop/src-tauri/target/
+
+# --- Rust (future native core, Phase 5+) ---
+target/
+
+# --- Kotlin / Android (Phase 6) ---
+*.iml
+.gradle/
+android/build/
+android/app/build/
+local.properties
+
+# --- Model weights: NEVER commit. Downloaded at first run via scripts/. ---
+models/*.gguf
+models/*.bin
+models/*.onnx
+models/*.pt
+models/*.ggml
+
+# --- User-generated data: privacy-critical, NEVER commit ---
+data/
+*.db
+*.sqlite
+*.sqlite3
+vectors/*.faiss
+vectors/*.index
+*.wav
+*.mp3
+
+# --- Secrets ---
+.env
+*.key
+*.pem
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

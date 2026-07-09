@@ -1,0 +1,166 @@
+# TASKS.md — Live Task List
+
+This is the single source of truth for project state. Update it every task, every
+session. An agent starting cold must be able to trust this file over any memory of
+past sessions.
+
+**Legend:** `[ ]` not started · `[~]` in progress · `[x]` done (commit hash + date required)
+
+**Rule:** work top-to-bottom within the current phase. Do not skip ahead. Do not
+start a phase whose gate (see `docs/08-ROADMAP-PHASES.md`) isn't met.
+
+---
+
+## Phase 0 — Repo & Environment Setup
+*Gate to enter: none (first phase). Gate to exit: `noteweave` builds an empty FastAPI
+health-check service and a human confirms the repo is pushed to their own GitHub remote.*
+
+- [ ] P0-T1 — Init git repo, add `.gitignore` (done — this scaffold), add `README.md`,
+      confirm license choice with human (OQ5 in `docs/09`) before adding a `LICENSE` file.
+      _Acceptance: `git log` has an initial commit; no license file added without human confirmation._
+- [ ] P0-T2 — Confirm folder structure matches `docs/02-ARCHITECTURE.md`
+      (`core/`, `ui-desktop/`, `docs/`, `scripts/`).
+      _Acceptance: structure matches; empty dirs hold a `README.md` explaining what goes there._
+- [ ] P0-T3 — `core/`: Python env setup — `pyproject.toml` (or `requirements.txt`),
+      Python 3.11+, FastAPI, uvicorn pinned.
+      _Acceptance: `pip install -e .` (or `pip install -r requirements.txt`) succeeds clean._
+- [ ] P0-T4 — Pre-commit hooks: `black`, `ruff`, `isort` for Python (see `docs/06`).
+      _Acceptance: `pre-commit run --all-files` passes on the empty scaffold._
+- [ ] P0-T5 — Human creates the actual GitHub remote and adds it (`git remote add origin ...`);
+      agent verifies `git push` succeeds. **Agents cannot create GitHub remotes or hold
+      credentials — this step needs the human.**
+      _Acceptance: `git push` to `origin main` succeeds; repo visible on GitHub._
+- [ ] P0-T6 — `scripts/setup.sh` (and `.ps1` for Windows): one command to create the
+      venv, install deps, and print next steps.
+      _Acceptance: fresh clone → one script → dev environment ready._
+
+---
+
+## Phase 1 — Windows/Linux Desktop MVP: Capture → Transcribe → Store
+*Gate to enter: Phase 0 fully checked. Gate to exit: a human can record their voice,
+see a transcript, and see it saved as a note, on Windows, with zero manual steps
+beyond launching the app.*
+
+- [ ] P1-T1 — `core/`: FastAPI skeleton, `GET /health` returns `{"status": "ok"}`.
+- [ ] P1-T2 — `core/audio.py`: mic capture via `sounddevice`; `POST /record/start`,
+      `POST /record/stop` → writes WAV to `data/audio/`.
+- [ ] P1-T3 — `core/transcribe.py`: `faster-whisper`, `base` model by default (see
+      `docs/03-TECH-STACK.md` for size tradeoffs); `POST /transcribe {audio_path}`.
+- [ ] P1-T4 — `core/notes.py` + SQLite (`docs/04-DATA-MODEL.md` schema); CRUD endpoints
+      `POST/GET/PATCH/DELETE /notes`.
+- [ ] P1-T5 — Wire the pipeline: record → transcribe → save as note, one call.
+      _Acceptance: one `POST /notes/from-recording` round-trips end to end; note appears in DB._
+- [ ] P1-T6 — `ui-desktop/`: Tauri scaffold targeting Windows, minimal shell (record
+      button + notes list, no styling polish yet).
+- [ ] P1-T7 — Wire Tauri UI to core service over `http://127.0.0.1:<port>` per
+      `docs/05-API-CONTRACTS.md`.
+      _Acceptance: click record, speak, see transcript appear in the notes list, no console errors._
+- [ ] P1-T8 — Manual QA pass against `docs/01-PRD.md` FR-1..FR-4; tag `v0.1.0-windows-mvp`.
+
+---
+
+## Phase 2 — Local Retrieval + Q&A (RAG)
+*Gate to enter: Phase 1 tagged and working. Gate to exit: asking a question in the
+chat panel returns an answer grounded in actual note content, with source note IDs shown.*
+
+- [ ] P2-T1 — `core/embeddings.py`: `sentence-transformers` (`all-MiniLM-L6-v2`) +
+      vector store (`chromadb`, local/on-disk — see `docs/03` for the FAISS alternative).
+- [ ] P2-T2 — Auto-embed on note create/update; `scripts/backfill_embeddings.py` for
+      pre-existing notes.
+- [ ] P2-T3 — `core/llm.py`: `llama-cpp-python` + one approved GGUF model
+      (`docs/03-TECH-STACK.md` — model choice is an **open question**, do not pick
+      silently; see `docs/09` OQ3/OQ6).
+- [ ] P2-T4 — `POST /query {question}` → embed → top-k retrieve → prompt LLM →
+      `{answer, source_note_ids}`. Must refuse ("no relevant notes found") rather
+      than hallucinate when retrieval returns nothing above threshold.
+- [ ] P2-T5 — Chat panel in the Tauri UI wired to `/query`, shows source notes as
+      clickable references.
+- [ ] P2-T6 — Golden-set test: 10 hand-written Q&A pairs against seeded notes;
+      answers must cite correct source note IDs.
+
+---
+
+## Phase 3 — Knowledge Graph View
+*Gate to enter: Phase 2 working and the human has used it with real notes for at
+least a few days (see `docs/09` R8 — validate the note-taking loop before investing
+in graph UI). Gate to exit: graph view renders, is clickable, and edges are
+explainable (hover shows why two notes are linked).*
+
+- [ ] P3-T1 — `core/graph.py`: nodes from notes; edges from tag overlap + embedding
+      cosine similarity above a configurable threshold.
+- [ ] P3-T2 — `GET /graph` → `{nodes, edges}` JSON per `docs/05-API-CONTRACTS.md`.
+- [ ] P3-T3 — Graph view in Tauri (Cytoscape.js in a webview); click node opens note.
+- [ ] P3-T4 — Manual linking: user creates/deletes explicit edges; persisted (see
+      `docs/04-DATA-MODEL.md` `links` table).
+- [ ] P3-T5 — Filters: by tag, by time window.
+
+---
+
+## Phase 4 — Packaging & Distribution (Windows + Linux)
+*Gate to enter: Phase 3 done. Gate to exit: a non-technical user can install and run
+the app on a clean Windows and a clean Linux machine.*
+
+- [ ] P4-T1 — Windows installer via Tauri bundler (`.msi`/`.exe`).
+- [ ] P4-T2 — Linux packages via Tauri bundler (`.AppImage`, `.deb`).
+- [ ] P4-T3 — First-run model download flow (Whisper + LLM + embedding model) with
+      checksum verification — **do not bundle model weights in the installer** (see
+      `docs/09` R7).
+- [ ] P4-T4 — Resource budget check against the minimum-spec hardware defined in
+      `docs/01-PRD.md`.
+
+---
+
+## Phase 5 — Core Service Hardening (native-port prep, not a mandatory rewrite)
+*Gate to enter: Phase 4 done and stable for real daily use. Gate to exit: a documented
+go/no-go decision on whether a Rust/C++ core is actually needed, recorded in
+`docs/09-RISKS-AND-OPEN-QUESTIONS.md`.*
+
+- [ ] P5-T1 — Freeze `docs/05-API-CONTRACTS.md` as an OpenAPI spec generated from code,
+      not hand-maintained.
+- [ ] P5-T2 — Contract test suite that any future core implementation (Python or
+      native) must pass.
+- [ ] P5-T3 — Profile the Python core on the minimum-spec hardware from `docs/01-PRD.md`;
+      record a go/no-go decision on native rewrite before Phase 6 starts.
+
+---
+
+## Phase 6 — Android Port
+*Gate to enter: Phase 5 go/no-go decision recorded AND explicitly approved by the
+human (this is a large scope jump — see `docs/09` R3, R5). Gate to exit: record →
+transcribe → ask → view notes works on a real Android device, offline.*
+
+- [ ] P6-T1 — Spike: `whisper.cpp` + `llama.cpp` cross-compiled for Android ABI,
+      JNI bridge smoke test only (no UI yet).
+- [ ] P6-T2 — Decide on-device model tier (flagship vs. mid-range) — record the
+      decision, don't default silently (`docs/09` OQ3).
+- [ ] P6-T3 — Kotlin/Compose UI skeleton, reusing the API contracts from `docs/05`.
+- [ ] P6-T4 — Port record/transcribe/notes/query flows.
+- [ ] P6-T5 — Packaging (`.apk`/`.aab`), runtime permissions (`RECORD_AUDIO`, storage).
+
+---
+
+## Phase 7 — iOS Port (optional, deferred)
+*Gate to enter: human explicitly reconfirms this is still wanted, given the
+macOS + Xcode + Apple Developer Program ($99/yr) requirement (`docs/09` OQ4).*
+
+- [ ] P7-T1 — Reconfirm requirement with human before any work starts.
+- [ ] P7-T2 — Spike native core build for iOS targets.
+- [ ] P7-T3 — UI port (SwiftUI or Compose Multiplatform).
+
+---
+
+## Phase 8 — Voice Transfer/Cloning (unscoped research spike, NOT part of MVP)
+*Gate to enter: human answers `docs/09` OQ1 — is this actually required, and is it
+TTS, voice cloning, or voice conversion? These are three different problems.*
+
+- [ ] P8-T1 — Clarify requirement with human; write a separate mini-PRD if confirmed.
+- [ ] P8-T2 — Research spike only. No implementation until P8-T1 is resolved.
+
+---
+
+## Continuity Log
+
+_Append one line per work session, most recent first. This is what lets a new agent
+(or the same agent, cold) pick up without re-deriving context from the diff history._
+
+- `YYYY-MM-DD` — (repo scaffold created; no code tasks started yet)
