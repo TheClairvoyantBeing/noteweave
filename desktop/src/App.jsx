@@ -10,10 +10,12 @@ export default function App() {
   const [activeNote, setActiveNote] = useState(null);
   const [recording, setRecording] = useState(false);
   const [sessionId, setSessionId] = useState(null);
-  const [statusMessage, setStatusMessage] = useState("Connecting to backend...");
+  const [statusMessage, setStatusMessage] = useState("Connected");
   const [error, setError] = useState(null);
+  const [backendReady, setBackendReady] = useState(false);
+  const [startupMessage, setStartupMessage] = useState("Starting NoteWeave backend...");
 
-  // Theme: "dark" (default) or "light" — persisted in localStorage
+  // Theme: "dark" (default) or "light" â€” persisted in localStorage
   const [theme, setTheme] = useState(() => localStorage.getItem("noteweave-theme") || "dark");
 
   // Phase 2: RAG Chat Integration State
@@ -49,17 +51,22 @@ export default function App() {
     async function resolveBackend() {
       if (isTauri) {
         try {
+          setStartupMessage("Starting NoteWeave backend (first launch may take a moment)...");
           const { invoke } = await import("@tauri-apps/api/core");
+          // get_backend_port retries for up to 10 seconds while the sidecar boots
           const backendPort = await invoke("get_backend_port");
           setPort(backendPort);
+          setBackendReady(true);
           setError(null);
         } catch (err) {
           console.error("Tauri failed to resolve backend port:", err);
-          setError("Could not read backend port from lockfile. Please verify the Python core service is running.");
+          setError("Backend failed to start. Try relaunching the application.");
+          setBackendReady(true); // show the main UI even on error so user sees the message
         }
       } else {
-        // Fallback for local browser testing
+        // Fallback for local browser dev testing
         setPort("8000");
+        setBackendReady(true);
       }
     }
     resolveBackend();
@@ -427,28 +434,47 @@ export default function App() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "92vh" }}>
+    <>
+      {/* Startup splash — shown while the bundled backend sidecar is booting */}
+      {!backendReady && (
+        <div style={{
+          position: "fixed", inset: 0, display: "flex", flexDirection: "column",
+          alignItems: "center", justifyContent: "center", background: "var(--bg)", zIndex: 9999
+        }}>
+          <h1 style={{ fontSize: "2rem", marginBottom: "1.5rem" }}>✨ NoteWeave</h1>
+          <div style={{ color: "var(--text-secondary)", fontSize: "1rem", marginBottom: "2rem" }}>
+            {startupMessage}
+          </div>
+          <div style={{
+            width: "36px", height: "36px", border: "3px solid var(--border)",
+            borderTop: "3px solid var(--accent)", borderRadius: "50%",
+            animation: "spin 0.8s linear infinite"
+          }} />
+          <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
+        </div>
+      )}
+      {backendReady && (    <div style={{ display: "flex", flexDirection: "column", height: "92vh" }}>
       {/* Top Bar / Header */}
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>✨ NoteWeave</h1>
+          <h1 style={{ margin: 0 }}>âœ¨ NoteWeave</h1>
           <span style={{ fontSize: "0.85rem", color: statusMessage.includes("Offline") ? "var(--accent-red)" : "#10b981" }}>
-            ● {statusMessage}
+            â— {statusMessage}
           </span>
         </div>
         
         <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
           {recording ? (
             <button className="btn btn-recording" onClick={handleStopRecording}>
-              🔴 Stop &amp; Save Note
+              ðŸ”´ Stop &amp; Save Note
             </button>
           ) : (
             <button className="btn btn-primary" onClick={handleStartRecording}>
-              🎙️ Record Spoken Note
+              ðŸŽ™ï¸ Record Spoken Note
             </button>
           )}
           <button className="btn" onClick={handleCreateManualNote}>
-            ➕ New Note
+            âž• New Note
           </button>
           {/* Theme toggle: sun = light, moon = dark */}
           <button
@@ -457,7 +483,7 @@ export default function App() {
             onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           >
-            {theme === "dark" ? "☀️" : "🌙"}
+            {theme === "dark" ? "â˜€ï¸" : "ðŸŒ™"}
           </button>
         </div>
       </header>
@@ -465,7 +491,7 @@ export default function App() {
       {/* Error Alert Box */}
       {error && (
         <div style={{ background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--accent-red)", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem", color: "var(--accent-red-hover)" }}>
-          <strong>⚠️ Warning:</strong> {error}
+          <strong>âš ï¸ Warning:</strong> {error}
         </div>
       )}
 
@@ -509,19 +535,19 @@ export default function App() {
               className={`tab-btn ${activeTab === "editor" ? "active" : ""}`}
               onClick={() => setActiveTab("editor")}
             >
-              📝 Note Editor
+              ðŸ“ Note Editor
             </button>
             <button 
               className={`tab-btn ${activeTab === "chat" ? "active" : ""}`}
               onClick={() => setActiveTab("chat")}
             >
-              💬 Ask NoteWeave
+              ðŸ’¬ Ask NoteWeave
             </button>
             <button 
               className={`tab-btn ${activeTab === "graph" ? "active" : ""}`}
               onClick={() => setActiveTab("graph")}
             >
-              🕸️ Knowledge Graph
+              ðŸ•¸ï¸ Knowledge Graph
             </button>
           </div>
 
@@ -541,7 +567,7 @@ export default function App() {
                     style={{ background: "rgba(239, 68, 68, 0.15)", color: "#f87171" }}
                     onClick={() => handleDeleteNote(activeNote.id)}
                   >
-                    🗑️ Delete
+                    ðŸ—‘ï¸ Delete
                   </button>
                 </div>
 
@@ -558,7 +584,7 @@ export default function App() {
                   </div>
                   {activeNote.audio_path && (
                     <div>
-                      <strong>🎙️ Audio Path:</strong> <code>{activeNote.audio_path}</code>
+                      <strong>ðŸŽ™ï¸ Audio Path:</strong> <code>{activeNote.audio_path}</code>
                     </div>
                   )}
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", width: "100%", marginTop: "0.5rem" }}>
@@ -608,7 +634,7 @@ export default function App() {
                               className="citation-card"
                               onClick={() => handleCitationClick(noteId)}
                             >
-                              📖 {getNoteTitle(noteId)}
+                              ðŸ“– {getNoteTitle(noteId)}
                             </span>
                           ))}
                         </div>
@@ -619,7 +645,7 @@ export default function App() {
                 
                 {chatLoading && (
                   <div className="chat-msg assistant" style={{ fontStyle: "italic" }}>
-                    🔄 Llama is searching your notes and generating response...
+                    ðŸ”„ Llama is searching your notes and generating response...
                   </div>
                 )}
                 
@@ -683,7 +709,7 @@ export default function App() {
                     {notes.map(n => <option key={n.id} value={n.id}>{n.title || "Untitled"}</option>)}
                   </select>
                   
-                  <span>🔗</span>
+                  <span>ðŸ”—</span>
                   
                   <select 
                     className="graph-select"
@@ -724,5 +750,7 @@ export default function App() {
         </main>
       </div>
     </div>
+    )}
+    </>
   );
 }

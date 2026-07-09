@@ -1,0 +1,22 @@
+{
+  "": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for NoteWeave",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "shell:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/noteweave-core",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    }
+  ]
+}

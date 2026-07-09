@@ -12,6 +12,7 @@ dist/
 build/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+desktop/src-tauri/binaries/
 
 
 # --- Rust (future native core, Phase 5+) ---

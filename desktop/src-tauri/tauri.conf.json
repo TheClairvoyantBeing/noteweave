@@ -1,7 +1,7 @@
 {
   "productName": "NoteWeave",
   "version": "0.1.0",
-  "identifier": "com.noteweave.app",
+  "identifier": "com.noteweave.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -12,8 +12,8 @@
     "windows": [
       {
         "title": "NoteWeave",
-        "width": 1024,
-        "height": 768,
+        "width": 1200,
+        "height": 800,
         "resizable": true,
         "fullscreen": false
       }
@@ -31,6 +31,23 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/noteweave-core"
     ]
+  },
+  "plugins": {
+    "shell": {
+      "all": false,
+      "execute": false,
+      "sidecar": true,
+      "open": false,
+      "scope": [
+        {
+          "name": "noteweave-core",
+          "sidecar": true
+        }
+      ]
+    }
   }
 }
