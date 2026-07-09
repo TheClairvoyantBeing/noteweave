@@ -194,3 +194,58 @@ def test_query_rag_endpoint(
     assert payload["answer"] == "The architecture uses ChromaDB."
     assert payload["source_note_ids"] == [note_id]
     assert payload["confidence"] == "grounded"
+
+
+@patch("core.main.embedding_manager")
+@patch("core.main.vector_store")
+def test_links_and_graph_endpoints(
+    mock_vector_store: patch, mock_embedding_manager: patch
+) -> None:
+    """Verifies SQLite links CRUD endpoints and GET /graph dynamic serialization."""
+    # 1. Seed two notes via API
+    n1 = client.post("/notes", json={"content": "Note One", "title": "Title One"})
+    n2 = client.post("/notes", json={"content": "Note Two", "title": "Title Two"})
+    assert n1.status_code == 201
+    assert n2.status_code == 201
+    id1 = n1.json()["id"]
+    id2 = n2.json()["id"]
+
+    # Mock embeddings returned for cosine similarity
+    mock_embedding_manager.get_embedding.return_value = [0.0] * 384
+    mock_vector_store.get_all_embeddings.return_value = {
+        id1: [0.1] * 384,
+        id2: [0.9] * 384,
+    }
+
+    # 2. Get graph (initially empty edges)
+    res_graph = client.get("/graph")
+    assert res_graph.status_code == 200
+    assert len(res_graph.json()["nodes"]) >= 2
+    assert len(res_graph.json()["edges"]) == 0
+
+    # 3. Create a manual link between the two notes
+    res_link = client.post(
+        "/links",
+        json={"source_id": id1, "target_id": id2, "reason": "manual"},
+    )
+    assert res_link.status_code == 201
+    link_id = res_link.json()["id"]
+    assert res_link.json()["source_id"] == id1
+    assert res_link.json()["target_id"] == id2
+
+    # 4. Get graph again (should contain the manual link edge)
+    res_graph_linked = client.get("/graph")
+    assert res_graph_linked.status_code == 200
+    assert len(res_graph_linked.json()["edges"]) == 1
+    assert res_graph_linked.json()["edges"][0]["source"] == min(id1, id2)
+    assert res_graph_linked.json()["edges"][0]["target"] == max(id1, id2)
+    assert res_graph_linked.json()["edges"][0]["reason"] == "manual"
+
+    # 5. Delete link
+    res_delete = client.delete(f"/links/{link_id}")
+    assert res_delete.status_code == 200
+    assert res_delete.json() == {"deleted": True}
+
+    # 6. Verify link deleted from graph
+    res_graph_deleted = client.get("/graph")
+    assert len(res_graph_deleted.json()["edges"]) == 0

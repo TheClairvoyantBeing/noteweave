@@ -135,6 +135,30 @@ class VectorStore:
         except Exception:
             pass
 
+    def get_all_embeddings(self) -> Dict[str, List[float]]:
+        """Retrieves all note embeddings currently indexed in ChromaDB.
+
+        Returns:
+            Dict[str, List[float]]: Dictionary mapping note IDs to their embedding vectors.
+        """
+        _, collection = self._get_client_and_collection()
+        try:
+            results = collection.get(include=["embeddings"])
+            if (
+                results
+                and "ids" in results
+                and "embeddings" in results
+                and results["embeddings"] is not None
+                and len(results["embeddings"]) > 0
+            ):
+                return {
+                    results["ids"][i]: results["embeddings"][i]
+                    for i in range(len(results["ids"]))
+                }
+        except Exception:
+            pass
+        return {}
+
     def query_similar_notes(
         self, query_embedding: List[float], limit: int = 5
     ) -> List[Dict[str, Any]]:

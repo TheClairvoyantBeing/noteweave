@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import cytoscape from "./cytoscape.min.js";
 
 // Check if we are running inside Tauri's webview
 const isTauri = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
@@ -13,7 +14,7 @@ export default function App() {
   const [error, setError] = useState(null);
 
   // Phase 2: RAG Chat Integration State
-  const [activeTab, setActiveTab] = useState("editor"); // "editor" or "chat"
+  const [activeTab, setActiveTab] = useState("editor"); // "editor" | "chat" | "graph"
   const [chatInput, setChatInput] = useState("");
   const [chatHistory, setChatHistory] = useState([
     {
@@ -24,6 +25,15 @@ export default function App() {
   ]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatEndRef = useRef(null);
+
+  // Phase 3: Knowledge Graph View State
+  const [graphTag, setGraphTag] = useState("");
+  const [graphSince, setGraphSince] = useState("all"); // "all", "day", "week", "month"
+  const [linkSource, setLinkSource] = useState("");
+  const [linkTarget, setLinkTarget] = useState("");
+  const [graphRefreshTrigger, setGraphRefreshTrigger] = useState(0);
+  const canvasRef = useRef(null);
+  const cyRef = useRef(null);
 
   // Load the backend port dynamically on mount
   useEffect(() => {
@@ -57,6 +67,138 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory, chatLoading]);
+
+  // Initialize and update Cytoscape Knowledge Graph
+  useEffect(() => {
+    if (activeTab !== "graph" || !port) return;
+
+    let active = true;
+
+    async function loadGraph() {
+      // Calculate since timestamp
+      let sinceParam = "";
+      if (graphSince !== "all") {
+        const nowSec = Math.floor(Date.now() / 1000);
+        let secondsAgo = 86400; // default 24h
+        if (graphSince === "week") secondsAgo = 604800;
+        if (graphSince === "month") secondsAgo = 2592000;
+        sinceParam = `&since=${nowSec - secondsAgo}`;
+      }
+
+      const tagParam = graphTag ? `&tag=${encodeURIComponent(graphTag)}` : "";
+
+      try {
+        const res = await fetch(getApiUrl(`/graph?${tagParam}${sinceParam}`));
+        if (!res.ok) throw new Error("Failed to load graph data");
+        const data = await res.json();
+
+        if (!active) return;
+
+        // Map nodes to Cytoscape elements
+        const cyNodes = data.nodes.map(n => ({
+          group: "nodes",
+          data: { id: n.id, label: n.title, tags: n.tags }
+        }));
+
+        // Map edges to Cytoscape elements
+        const cyEdges = data.edges.map((e, idx) => ({
+          group: "edges",
+          data: {
+            id: `e-${idx}`,
+            source: e.source,
+            target: e.target,
+            reason: e.reason,
+            weight: e.weight,
+            label: e.reason === "embedding_similarity" ? `sim: ${e.weight}` : e.reason
+          }
+        }));
+
+        // Render Cytoscape Canvas
+        if (canvasRef.current) {
+          const cy = cytoscape({
+            container: canvasRef.current,
+            elements: [...cyNodes, ...cyEdges],
+            style: [
+              {
+                selector: "node",
+                style: {
+                  label: "data(label)",
+                  "background-color": (node) => {
+                    const t = node.data("tags") || [];
+                    if (t.includes("work")) return "#8b5cf6"; // Purple
+                    if (t.includes("personal")) return "#10b981"; // Emerald
+                    if (t.includes("security")) return "#ef4444"; // Red
+                    return "#475569"; // Slate default
+                  },
+                  color: "#fff",
+                  "text-valign": "center",
+                  "text-halign": "center",
+                  "font-size": "9px",
+                  "font-family": "Outfit, system-ui, sans-serif",
+                  width: "55px",
+                  height: "55px",
+                  "border-width": (node) => (activeNote?.id === node.id() ? "3px" : "0px"),
+                  "border-color": "#06b6d4" // Active node glow highlight
+                }
+              },
+              {
+                selector: "edge",
+                style: {
+                  width: 2,
+                  "line-color": (edge) => {
+                    const r = edge.data("reason");
+                    if (r === "manual") return "#d946ef"; // Fuchsia
+                    if (r === "tag_overlap") return "#06b6d4"; // Cyan
+                    return "#f59e0b"; // Amber similarity
+                  },
+                  "target-arrow-shape": "none",
+                  "curve-style": "bezier",
+                  label: "data(label)",
+                  "font-size": "7px",
+                  color: "#94a3b8",
+                  "text-rotation": "autorotate",
+                  "text-margin-y": -8
+                }
+              }
+            ],
+            layout: {
+              name: "cose",
+              animate: true,
+              refresh: 20,
+              idealEdgeLength: 100,
+              nodeOverlap: 20,
+              nodeRepulsion: 400000
+            }
+          });
+
+          // Click handler to open note in editor
+          cy.on("tap", "node", (evt) => {
+            const node = evt.target;
+            const clickedId = node.id();
+            const matched = notes.find(n => n.id === clickedId);
+            if (matched) {
+              setActiveNote(matched);
+              setActiveTab("editor");
+            }
+          });
+
+          cyRef.current = cy;
+        }
+      } catch (err) {
+        console.error("Failed to load knowledge graph canvas:", err);
+        setError("Could not render knowledge graph from core service.");
+      }
+    }
+
+    loadGraph();
+
+    return () => {
+      active = false;
+      if (cyRef.current) {
+        cyRef.current.destroy();
+      }
+    };
+  }, [activeTab, graphTag, graphSince, graphRefreshTrigger, port, notes]);
 
   const getApiUrl = (endpoint) => `http://127.0.0.1:${port}${endpoint}`;
 
@@ -110,7 +252,6 @@ export default function App() {
       setSessionId(null);
       setStatusMessage("Note created successfully");
       
-      // Auto switch back to Editor to view the transcribed result
       setActiveTab("editor");
     } catch (err) {
       setError("Failed to complete transcription pipeline.");
@@ -142,7 +283,6 @@ export default function App() {
   const handleUpdateNote = async (updatedFields) => {
     if (!activeNote) return;
     
-    // Optimistic UI update
     const updatedNote = { ...activeNote, ...updatedFields };
     setActiveNote(updatedNote);
     setNotes(prev => prev.map(n => n.id === activeNote.id ? updatedNote : n));
@@ -178,7 +318,6 @@ export default function App() {
     }
   };
 
-  // Phase 2: RAG Chat query endpoint call handler
   const handleSendChat = async (e) => {
     if (e) e.preventDefault();
     if (!chatInput.trim() || chatLoading) return;
@@ -187,7 +326,6 @@ export default function App() {
     setChatInput("");
     setError(null);
 
-    // Append user message
     setChatHistory(prev => [...prev, { role: "user", content: userQuery }]);
     setChatLoading(true);
 
@@ -199,7 +337,6 @@ export default function App() {
       });
 
       if (res.status === 503) {
-        const errData = await res.json();
         setError("Local LLM weights not found. Please run: 'python scripts/download_models.py' to download models.");
         throw new Error("Inference engine not loaded");
       }
@@ -227,6 +364,37 @@ export default function App() {
       ]);
     } finally {
       setChatLoading(false);
+    }
+  };
+
+  // Phase 3: Create explicit note relationship links
+  const handleEstablishLink = async (e) => {
+    e.preventDefault();
+    if (!linkSource || !linkTarget) return;
+
+    try {
+      setError(null);
+      const res = await fetch(getApiUrl("/links"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_id: linkSource,
+          target_id: linkTarget,
+          reason: "manual"
+        })
+      });
+
+      if (!res.ok) {
+        const errObj = await res.json();
+        throw new Error(errObj.detail?.error?.message || "Failed to link notes");
+      }
+
+      setLinkSource("");
+      setLinkTarget("");
+      setGraphRefreshTrigger(prev => prev + 1);
+    } catch (err) {
+      setError(err.message);
+      console.error(err);
     }
   };
 
@@ -300,7 +468,10 @@ export default function App() {
                   className={`note-item ${activeNote?.id === note.id ? "active" : ""}`}
                   onClick={() => {
                     setActiveNote(note);
-                    setActiveTab("editor");
+                    if (activeTab === "graph") {
+                      // Trigger border refresh inside cytoscape
+                      setGraphRefreshTrigger(prev => prev + 1);
+                    }
                   }}
                 >
                   <div className="note-item-title">{note.title || "Untitled Note"}</div>
@@ -312,7 +483,7 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Dynamic Panel: Note Editor OR Chat Panel */}
+        {/* Dynamic Panel: Note Editor OR Chat Panel OR Knowledge Graph */}
         <main className="glass-panel main-content">
           {/* Tab Switcher Headers */}
           <div className="tabs-header">
@@ -326,7 +497,13 @@ export default function App() {
               className={`tab-btn ${activeTab === "chat" ? "active" : ""}`}
               onClick={() => setActiveTab("chat")}
             >
-              💬 Ask NoteWeave (AI Chat)
+              💬 Ask NoteWeave
+            </button>
+            <button 
+              className={`tab-btn ${activeTab === "graph" ? "active" : ""}`}
+              onClick={() => setActiveTab("graph")}
+            >
+              🕸️ Knowledge Graph
             </button>
           </div>
 
@@ -393,7 +570,7 @@ export default function App() {
                 <h3>Select a note or create a new one to start writing.</h3>
               </div>
             )
-          ) : (
+          ) : activeTab === "chat" ? (
             /* Phase 2: RAG AI Chat Panel */
             <div className="chat-container">
               <div className="chat-history">
@@ -402,7 +579,6 @@ export default function App() {
                     <div className={`chat-msg ${msg.role}`}>
                       <div>{msg.content}</div>
                       
-                      {/* Interactive Grounding Citations */}
                       {msg.role === "assistant" && msg.sourceNoteIds && msg.sourceNoteIds.length > 0 && (
                         <div className="citations-panel">
                           <strong style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginBottom: "0.2rem" }}>
@@ -432,7 +608,6 @@ export default function App() {
                 <div ref={chatEndRef} />
               </div>
 
-              {/* Chat Input Area */}
               <form className="chat-input-area" onSubmit={handleSendChat}>
                 <input 
                   type="text" 
@@ -446,6 +621,86 @@ export default function App() {
                   Send
                 </button>
               </form>
+            </div>
+          ) : (
+            /* Phase 3: Knowledge Graph Visual Panel */
+            <div className="graph-container">
+              {/* Filter controls bar */}
+              <div className="graph-controls">
+                <div className="graph-control-group">
+                  <strong>Filter Tag:</strong>
+                  <input 
+                    type="text"
+                    className="graph-input-text"
+                    value={graphTag}
+                    onChange={(e) => setGraphTag(e.target.value)}
+                    placeholder="e.g. work..."
+                    style={{ width: "120px" }}
+                  />
+                </div>
+
+                <div className="graph-control-group">
+                  <strong>Timeframe:</strong>
+                  <select 
+                    className="graph-select" 
+                    value={graphSince}
+                    onChange={(e) => setGraphSince(e.target.value)}
+                  >
+                    <option value="all">All Time</option>
+                    <option value="day">Last 24 Hours</option>
+                    <option value="week">Last Week</option>
+                    <option value="month">Last Month</option>
+                  </select>
+                </div>
+
+                {/* Establish manual link group */}
+                <form onSubmit={handleEstablishLink} className="graph-control-group" style={{ marginLeft: "auto" }}>
+                  <strong>Manual Link:</strong>
+                  <select 
+                    className="graph-select"
+                    value={linkSource}
+                    onChange={(e) => setLinkSource(e.target.value)}
+                  >
+                    <option value="">Source note...</option>
+                    {notes.map(n => <option key={n.id} value={n.id}>{n.title || "Untitled"}</option>)}
+                  </select>
+                  
+                  <span>🔗</span>
+                  
+                  <select 
+                    className="graph-select"
+                    value={linkTarget}
+                    onChange={(e) => setLinkTarget(e.target.value)}
+                  >
+                    <option value="">Target note...</option>
+                    {notes.map(n => <option key={n.id} value={n.id}>{n.title || "Untitled"}</option>)}
+                  </select>
+
+                  <button type="submit" className="btn" style={{ padding: "0.3rem 0.8rem", fontSize: "0.85rem" }}>
+                    Link
+                  </button>
+                </form>
+              </div>
+
+              {/* Cytoscape canvas container ref */}
+              <div className="graph-canvas" ref={canvasRef} />
+
+              {/* Graph Legend and guidance */}
+              <div className="graph-legend">
+                <span style={{ fontWeight: 600 }}>Relationships:</span>
+                <div className="legend-item">
+                  <span className="legend-color" style={{ background: "#d946ef" }} />
+                  <span>Manual Link</span>
+                </div>
+                <div className="legend-item">
+                  <span className="legend-color" style={{ background: "#06b6d4" }} />
+                  <span>Tag Overlap</span>
+                </div>
+                <div className="legend-item">
+                  <span className="legend-color" style={{ background: "#f59e0b" }} />
+                  <span>Similarity (&ge; 0.70)</span>
+                </div>
+              </div>
             </div>
           )}
         </main>

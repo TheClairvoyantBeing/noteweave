@@ -4,17 +4,26 @@ import argparse
 import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
 import uvicorn
 from core.audio import AudioRecorder
 from core.db import init_db
 from core.embeddings import EmbeddingManager, VectorStore
+from core.graph import generate_graph
+from core.links import create_link, delete_link
 from core.llm import LlamaRunner
 from core.notes import create_note, delete_note, get_note, list_notes, update_note
 from core.transcribe import AudioTranscriber
 from core.utils import get_app_data_dir, get_lockfile_path
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel
+
+
+class LinkCreateRequest(BaseModel):
+    source_id: str
+    target_id: str
+    reason: str = "manual"
 
 
 class QueryRequest(BaseModel):
@@ -413,6 +422,74 @@ def query_rag_pipeline(req: QueryRequest) -> dict:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
         )
+
+
+@app.get("/graph", status_code=status.HTTP_200_OK)
+def get_graph_endpoint(tag: Optional[str] = None, since: Optional[int] = None) -> dict:
+    """Returns the dynamic knowledge graph matching optional filters.
+
+    Args:
+        tag (str, optional): Tag filter.
+        since (int, optional): Creation timestamp window filter.
+
+    Returns:
+        dict: Cytoscape formatted dynamic knowledge graph structure.
+    """
+    try:
+        return generate_graph(tag=tag, since=since)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
+
+
+@app.post("/links", status_code=status.HTTP_201_CREATED)
+def create_link_endpoint(req: LinkCreateRequest) -> dict:
+    """Creates an explicit manual note relationship link.
+
+    Args:
+        req (LinkCreateRequest): Link specifications.
+
+    Returns:
+        dict: The created link details.
+    """
+    try:
+        return create_link(req.source_id, req.target_id, req.reason)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": {"code": "BAD_REQUEST", "message": str(e)}},
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
+
+
+@app.delete("/links/{link_id}", status_code=status.HTTP_200_OK)
+def delete_link_endpoint(link_id: str) -> dict:
+    """Removes a note relationship link.
+
+    Args:
+        link_id (str): The link UUID.
+
+    Returns:
+        dict: {"deleted": True}.
+    """
+    success = delete_link(link_id)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": f"Link {link_id} not found",
+                }
+            },
+        )
+    return {"deleted": True}
 
 
 if __name__ == "__main__":
