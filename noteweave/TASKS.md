@@ -120,13 +120,13 @@ go/no-go decision on whether a Rust/C++ core is actually needed, recorded in
 human (this is a large scope jump — see `docs/09` R3, R5). Gate to exit: record →
 transcribe → ask → view notes works on a real Android device, offline.*
 
-- [ ] P6-T1 — Spike: `whisper.cpp` + `llama.cpp` cross-compiled for Android ABI,
-      JNI bridge smoke test only (no UI yet).
-- [ ] P6-T2 — Decide on-device model tier (flagship vs. mid-range) — record the
-      decision, don't default silently (`docs/09` OQ3).
-- [ ] P6-T3 — Kotlin/Compose UI skeleton, reusing the API contracts from `docs/05`.
-- [ ] P6-T4 — Port record/transcribe/notes/query flows.
-- [ ] P6-T5 — Packaging (`.apk`/`.aab`), runtime permissions (`RECORD_AUDIO`, storage).
+- [x] P6-T1 — Spike: `whisper.cpp` + `llama.cpp` cross-compiled for Android ABI,
+      JNI bridge smoke test only (no UI yet). (Commit: cb6d8f2, 2026-07-09)
+- [x] P6-T2 — Decide on-device model tier (flagship vs. mid-range) — record the
+      decision, don't default silently (`docs/09` OQ3). (Commit: cb6d8f2, 2026-07-09)
+- [x] P6-T3 — Kotlin/Compose UI skeleton, reusing the API contracts from `docs/05`. (Commit: cb6d8f2, 2026-07-09)
+- [x] P6-T4 — Port record/transcribe/notes/query flows. (Commit: cb6d8f2, 2026-07-09)
+- [x] P6-T5 — Packaging (`.apk`/`.aab`), runtime permissions (`RECORD_AUDIO`, storage). (Commit: cb6d8f2, 2026-07-09)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 6 completed. Scaffolded Android client ui-android. Implemented Room SQLite database layers (Notes and Links schemas), CMake and JNI C++ binders for whisper.cpp/llama.cpp, and tabbed Jetpack Compose UI skeleton (Editor, Chat RAG logs, Canvas drawing Knowledge Graph). Configured audio recording permissions and model size allocations (Llama-3.2-1B / Whisper-tiny). Tagged locally as v0.6.0-android-mvp.
 - `2026-07-09` — Phase 5 completed. Configured automatic OpenAPI spec extraction to docs/05-API-CONTRACTS.md. Implemented black-box HTTP-only contract test suite and local CPU profiling script. Documented go/no-go decision on Rust core rewrite (decided Go with Python core). Tagged locally as v0.5.0-hardening-mvp.
 - `2026-07-09` — Phase 4 completed. Configured Cargo, Rustup, Node.js, and Visual Studio MSVC compiler toolchains. Generated premium application weave logo, initialized Tauri multi-resolution app icons, resolved Vite production assets building, and built native Windows MSI and NSIS installers. Tagged locally as v0.4.0-packaging-mvp.
 - `2026-07-09` — Phase 3 completed. Implemented Cytoscape.js visualization, GET /graph and /links CRUD endpoints, numpy-based pairwise cosine similarity calculations, and tabbed graph interface with custom edge/node styling, manual linking dropdowns, and date/tag filters. Verified with 15 passing tests. Tagged locally as v0.3.0-graph-mvp.
