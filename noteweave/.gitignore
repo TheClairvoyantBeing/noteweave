@@ -11,6 +11,8 @@ node_modules/
 dist/
 build/
 ui-desktop/src-tauri/target/
+ui-desktop/src-tauri/gen/
+
 
 # --- Rust (future native core, Phase 5+) ---
 target/
@@ -18,8 +20,10 @@ target/
 # --- Kotlin / Android (Phase 6) ---
 *.iml
 .gradle/
-android/build/
-android/app/build/
+ui-android/.gradle/
+ui-android/build/
+ui-android/app/build/
+ui-android/local.properties
 local.properties
 
 # --- Model weights: NEVER commit. Downloaded at first run via scripts/. ---
@@ -49,3 +53,8 @@ vectors/*.index
 Thumbs.db
 .vscode/
 .idea/
+
+# --- Documentation ---
+docs/
+TASKS.md
+AGENTS.md

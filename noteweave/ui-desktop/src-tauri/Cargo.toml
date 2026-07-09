@@ -2,7 +2,7 @@
 name = "noteweave-ui"
 version = "0.1.0"
 description = "NoteWeave Desktop UI Client"
-authors = ["evion"]
+authors = ["NoteWeave Developers"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
