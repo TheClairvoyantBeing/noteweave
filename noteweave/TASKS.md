@@ -54,20 +54,20 @@ beyond launching the app.*
 *Gate to enter: Phase 1 tagged and working. Gate to exit: asking a question in the
 chat panel returns an answer grounded in actual note content, with source note IDs shown.*
 
-- [ ] P2-T1 — `core/embeddings.py`: `sentence-transformers` (`all-MiniLM-L6-v2`) +
-      vector store (`chromadb`, local/on-disk — see `docs/03` for the FAISS alternative).
-- [ ] P2-T2 — Auto-embed on note create/update; `scripts/backfill_embeddings.py` for
-      pre-existing notes.
-- [ ] P2-T3 — `core/llm.py`: `llama-cpp-python` + one approved GGUF model
+- [x] P2-T1 — `core/embeddings.py`: `sentence-transformers` (`all-MiniLM-L6-v2`) +
+      vector store (`chromadb`, local/on-disk — see `docs/03` for the FAISS alternative). (Commit: d20b444, 2026-07-09)
+- [x] P2-T2 — Auto-embed on note create/update; `scripts/backfill_embeddings.py` for
+      pre-existing notes. (Commit: 54c71c6, 2026-07-09)
+- [x] P2-T3 — `core/llm.py`: `llama-cpp-python` + one approved GGUF model
       (`docs/03-TECH-STACK.md` — model choice is an **open question**, do not pick
-      silently; see `docs/09` OQ3/OQ6).
-- [ ] P2-T4 — `POST /query {question}` → embed → top-k retrieve → prompt LLM →
+      silently; see `docs/09` OQ3/OQ6). (Commit: 1084460, 2026-07-09)
+- [x] P2-T4 — `POST /query {question}` → embed → top-k retrieve → prompt LLM →
       `{answer, source_note_ids}`. Must refuse ("no relevant notes found") rather
-      than hallucinate when retrieval returns nothing above threshold.
-- [ ] P2-T5 — Chat panel in the Tauri UI wired to `/query`, shows source notes as
-      clickable references.
-- [ ] P2-T6 — Golden-set test: 10 hand-written Q&A pairs against seeded notes;
-      answers must cite correct source note IDs.
+      than hallucinate when retrieval returns nothing above threshold. (Commit: da8204e, 2026-07-09)
+- [x] P2-T5 — Chat panel in the Tauri UI wired to `/query`, shows source notes as
+      clickable references. (Commit: aa8137b, 2026-07-09)
+- [x] P2-T6 — Golden-set test: 10 hand-written Q&A pairs against seeded notes;
+      answers must cite correct source note IDs. (Commit: a4862ce, 2026-07-09)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 2 completed. Implemented SentenceTransformers embeddings, ChromaDB vector store, llama-cpp-python GGUF inference client, /query RAG pipeline, and React tabbed chat interface. Verified with 13 passing unit and integration tests including the 10-query golden set. Tagged locally as v0.2.0-rag-mvp.
 - `2026-07-09` — Phase 1 completed. Fully implemented local audio capture, Whisper transcription, SQLite notes CRUD endpoints, and chained recording-to-note pipeline. Scaffolded Tauri desktop shell and React frontend with premium UI styling. Tested all endpoints and modules with 100% test pass. Tagged locally as v0.1.0-windows-mvp.
 - `2026-07-09` — Phase 0 completed. Environment, virtualenv, dependencies, setup scripts, and pre-commit hooks configured locally. Pushing to GitHub remote deferred per user request.
 - `YYYY-MM-DD` — (repo scaffold created; no code tasks started yet)
