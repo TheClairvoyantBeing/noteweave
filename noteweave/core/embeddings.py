@@ -106,6 +106,22 @@ class VectorStore:
             documents=[text],
         )
 
+    def update_note_metadata(self, note_id: str, tags: List[str]) -> None:
+        """Updates only the metadata (tags) of an existing note vector.
+
+        Args:
+            note_id (str): Notes SQLite UUID.
+            tags (List[str]): Updated note tags list.
+        """
+        _, collection = self._get_client_and_collection()
+        try:
+            collection.update(
+                ids=[note_id],
+                metadatas=[{"tags": json.dumps(tags)}],
+            )
+        except Exception:
+            pass
+
     def delete_note_vector(self, note_id: str) -> None:
         """Removes a note vector from Chroma.
 

@@ -6,6 +6,11 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.db import get_db_connection
+from core.embeddings import EmbeddingManager, VectorStore
+
+# Initialize global managers for auto-embedding
+embedding_manager = EmbeddingManager()
+vector_store = VectorStore()
 
 
 def create_note(
@@ -41,6 +46,19 @@ def create_note(
             (note_id, title, content, now, now, tags_json, audio_path, transcript_raw),
         )
         conn.commit()
+
+    # Auto-embed in vector store (handled resiliently to prevent breaking creation)
+    try:
+        embedding = embedding_manager.get_embedding(content)
+        vector_store.upsert_note_vector(
+            note_id=note_id,
+            embedding=embedding,
+            text=content,
+            created_at=now,
+            tags=tags_list,
+        )
+    except Exception as e:
+        print(f"Warning: Failed to auto-embed note {note_id}: {e}", flush=True)
 
     return {
         "id": note_id,
@@ -120,6 +138,9 @@ def update_note(
         fields.append("tags = ?")
         params.append(json.dumps(tags))
 
+    content_changed = content is not None and content != existing["content"]
+    tags_changed = tags is not None and tags != existing["tags"]
+
     if not fields:
         return existing
 
@@ -134,6 +155,26 @@ def update_note(
             tuple(params),
         )
         conn.commit()
+
+    # Update vector database if needed (handled resiliently)
+    try:
+        if content_changed:
+            # Recompute embedding
+            new_content = content if content is not None else existing["content"]
+            new_tags = tags if tags is not None else existing["tags"]
+            embedding = embedding_manager.get_embedding(new_content)
+            vector_store.upsert_note_vector(
+                note_id=note_id,
+                embedding=embedding,
+                text=new_content,
+                created_at=existing["created_at"],
+                tags=new_tags,
+            )
+        elif tags_changed:
+            # Tags updated without content change - update metadata only
+            vector_store.update_note_metadata(note_id, tags)
+    except Exception as e:
+        print(f"Warning: Failed to update vector for note {note_id}: {e}", flush=True)
 
     return get_note(note_id)
 

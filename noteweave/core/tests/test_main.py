@@ -30,6 +30,22 @@ def test_db(tmp_path: Path) -> Generator[None, None, None]:
         del os.environ["NOTEWEAVE_DB_PATH"]
 
 
+@pytest.fixture(autouse=True)
+def mock_embeddings(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+    """Mocks embedding manager and vector store methods to keep unit tests fast and offline."""
+    from unittest.mock import MagicMock
+
+    from core import notes
+
+    mock_manager = MagicMock()
+    mock_manager.get_embedding.return_value = [0.1] * 384
+    mock_store = MagicMock()
+
+    monkeypatch.setattr(notes, "embedding_manager", mock_manager)
+    monkeypatch.setattr(notes, "vector_store", mock_store)
+    yield
+
+
 def test_health() -> None:
     """Verifies that the /health endpoint responds successfully."""
     response = client.get("/health")
