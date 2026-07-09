@@ -1,0 +1,165 @@
+"""Embeddings and Vector Database manager module."""
+
+import json
+from typing import Any, Dict, List, Tuple
+
+import chromadb
+from core.utils import get_app_data_dir
+from sentence_transformers import SentenceTransformer
+
+
+class EmbeddingManager:
+    """Manages sentence embedding calculations using SentenceTransformer."""
+
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
+        """Initializes the EmbeddingManager.
+
+        Args:
+            model_name (str): SentenceTransformer model name. Defaults to 'all-MiniLM-L6-v2'.
+        """
+        self.model_name = model_name
+        self._model = None
+
+    def _get_model(self) -> SentenceTransformer:
+        """Lazily loads and returns the SentenceTransformer model instance.
+
+        Returns:
+            SentenceTransformer: The loaded embedding model.
+        """
+        if self._model is None:
+            model_dir = get_app_data_dir() / "models"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            # Downloads/caches model directly inside the user's NoteWeave AppData directory
+            self._model = SentenceTransformer(
+                self.model_name, cache_folder=str(model_dir)
+            )
+        return self._model
+
+    def get_embedding(self, text: str) -> List[float]:
+        """Generates a 384-dimensional dense vector embedding for the target text.
+
+        Args:
+            text (str): Input text content.
+
+        Returns:
+            List[float]: 384-dimensional float vector.
+        """
+        model = self._get_model()
+        embedding = model.encode(text)
+        if hasattr(embedding, "tolist"):
+            return embedding.tolist()
+        return list(embedding)
+
+
+class VectorStore:
+    """Manages Chroma vector database collections and search matching."""
+
+    def __init__(self, collection_name: str = "notes"):
+        """Initializes the VectorStore with a persistent on-disk backend.
+
+        Args:
+            collection_name (str): The Chroma collection name. Defaults to 'notes'.
+        """
+        self.collection_name = collection_name
+        self._client = None
+        self._collection = None
+
+    def _get_client_and_collection(self) -> Tuple[chromadb.PersistentClient, Any]:
+        """Lazily creates and returns the Chroma client and targets the notes collection.
+
+        Returns:
+            Tuple[PersistentClient, Collection]: Chroma client and targets collection.
+        """
+        if self._client is None:
+            chroma_dir = get_app_data_dir() / "vectors" / "chroma"
+            chroma_dir.parent.mkdir(parents=True, exist_ok=True)
+            self._client = chromadb.PersistentClient(path=str(chroma_dir))
+
+            # Configure collection to utilize Cosine Similarity space
+            self._collection = self._client.get_or_create_collection(
+                name=self.collection_name, metadata={"hnsw:space": "cosine"}
+            )
+        return self._client, self._collection
+
+    def upsert_note_vector(
+        self,
+        note_id: str,
+        embedding: List[float],
+        text: str,
+        created_at: int,
+        tags: List[str],
+    ) -> None:
+        """Adds or updates a note's text embedding and metadata in Chroma.
+
+        Args:
+            note_id (str): The unique notes SQLite UUID.
+            embedding (List[float]): Calculated dense vector.
+            text (str): Markdown text content.
+            created_at (int): Unix timestamp.
+            tags (List[str]): Note tags list.
+        """
+        _, collection = self._get_client_and_collection()
+        collection.upsert(
+            ids=[note_id],
+            embeddings=[embedding],
+            metadatas=[{"created_at": created_at, "tags": json.dumps(tags)}],
+            documents=[text],
+        )
+
+    def delete_note_vector(self, note_id: str) -> None:
+        """Removes a note vector from Chroma.
+
+        Args:
+            note_id (str): Notes SQLite UUID.
+        """
+        _, collection = self._get_client_and_collection()
+        # Chroma will raise an error if ID doesn't exist, wrap to avoid crashing
+        try:
+            collection.delete(ids=[note_id])
+        except Exception:
+            pass
+
+    def query_similar_notes(
+        self, query_embedding: List[float], limit: int = 5
+    ) -> List[Dict[str, Any]]:
+        """Queries Chroma for top-k similar notes.
+
+        Args:
+            query_embedding (List[float]): Embedded dense vector of the question.
+            limit (int): Top-k results limit. Defaults to 5.
+
+        Returns:
+            List[Dict[str, Any]]: List of matching dict items:
+                [{"id": "...", "distance": 0.12, "content": "..."}]
+        """
+        _, collection = self._get_client_and_collection()
+        results = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=limit,
+        )
+
+        matches = []
+        if not results or "ids" not in results or not results["ids"]:
+            return matches
+
+        ids = results["ids"][0]
+        distances = (
+            results["distances"][0]
+            if "distances" in results and results["distances"]
+            else [0.0] * len(ids)
+        )
+        documents = (
+            results["documents"][0]
+            if "documents" in results and results["documents"]
+            else [""] * len(ids)
+        )
+
+        for idx in range(len(ids)):
+            matches.append(
+                {
+                    "id": ids[idx],
+                    "distance": distances[idx],
+                    "content": documents[idx],
+                }
+            )
+        return matches
