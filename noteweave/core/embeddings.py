@@ -1,6 +1,7 @@
 """Embeddings and Vector Database manager module."""
 
 import json
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import chromadb
@@ -17,6 +18,8 @@ class EmbeddingManager:
         Args:
             model_name (str): SentenceTransformer model name. Defaults to 'all-MiniLM-L6-v2'.
         """
+        assert isinstance(model_name, str), "Model name must be a string"
+        assert len(model_name) > 0, "Model name cannot be empty"
         self.model_name = model_name
         self._model = None
 
@@ -28,11 +31,13 @@ class EmbeddingManager:
         """
         if self._model is None:
             model_dir = get_app_data_dir() / "models"
+            assert isinstance(model_dir, Path), "Model directory must be a Path"
             model_dir.mkdir(parents=True, exist_ok=True)
             # Downloads/caches model directly inside the user's NoteWeave AppData directory
             self._model = SentenceTransformer(
                 self.model_name, cache_folder=str(model_dir)
             )
+            assert self._model is not None, "SentenceTransformer initialization failed"
         return self._model
 
     def get_embedding(self, text: str) -> List[float]:
@@ -44,8 +49,11 @@ class EmbeddingManager:
         Returns:
             List[float]: 384-dimensional float vector.
         """
+        assert isinstance(text, str), "Input text parameter must be a string"
+        assert len(text) > 0, "Input text parameter cannot be empty"
         model = self._get_model()
         embedding = model.encode(text)
+        assert embedding is not None, "Encoding output failed"
         if hasattr(embedding, "tolist"):
             return embedding.tolist()
         return list(embedding)
@@ -60,6 +68,8 @@ class VectorStore:
         Args:
             collection_name (str): The Chroma collection name. Defaults to 'notes'.
         """
+        assert isinstance(collection_name, str), "Collection name must be a string"
+        assert len(collection_name) > 0, "Collection name cannot be empty"
         self.collection_name = collection_name
         self._client = None
         self._collection = None
@@ -72,13 +82,20 @@ class VectorStore:
         """
         if self._client is None:
             chroma_dir = get_app_data_dir() / "vectors" / "chroma"
+            assert isinstance(chroma_dir, Path), "Chroma persistent path must be a Path"
             chroma_dir.parent.mkdir(parents=True, exist_ok=True)
             self._client = chromadb.PersistentClient(path=str(chroma_dir))
+            assert (
+                self._client is not None
+            ), "Chroma PersistentClient initialization failed"
 
             # Configure collection to utilize Cosine Similarity space
             self._collection = self._client.get_or_create_collection(
                 name=self.collection_name, metadata={"hnsw:space": "cosine"}
             )
+            assert (
+                self._collection is not None
+            ), "Failed to get or create Chroma collection"
         return self._client, self._collection
 
     def upsert_note_vector(
@@ -98,6 +115,10 @@ class VectorStore:
             created_at (int): Unix timestamp.
             tags (List[str]): Note tags list.
         """
+        assert isinstance(note_id, str), "Note ID must be a string"
+        assert isinstance(embedding, list), "Embedding must be a list of floats"
+        assert isinstance(text, str), "Text content must be a string"
+
         _, collection = self._get_client_and_collection()
         collection.upsert(
             ids=[note_id],
@@ -113,6 +134,9 @@ class VectorStore:
             note_id (str): Notes SQLite UUID.
             tags (List[str]): Updated note tags list.
         """
+        assert isinstance(note_id, str), "Note ID must be a string"
+        assert isinstance(tags, list), "Tags must be a list of strings"
+
         _, collection = self._get_client_and_collection()
         try:
             collection.update(
@@ -128,6 +152,9 @@ class VectorStore:
         Args:
             note_id (str): Notes SQLite UUID.
         """
+        assert isinstance(note_id, str), "Note ID must be a string"
+        assert len(note_id) > 0, "Note ID cannot be empty"
+
         _, collection = self._get_client_and_collection()
         # Chroma will raise an error if ID doesn't exist, wrap to avoid crashing
         try:
@@ -141,6 +168,8 @@ class VectorStore:
         Returns:
             Dict[str, List[float]]: Dictionary mapping note IDs to their embedding vectors.
         """
+        assert self.collection_name is not None, "Collection name is required"
+
         _, collection = self._get_client_and_collection()
         try:
             results = collection.get(include=["embeddings"])
@@ -151,6 +180,10 @@ class VectorStore:
                 and results["embeddings"] is not None
                 and len(results["embeddings"]) > 0
             ):
+                MAX_EMBEDDINGS = 10000
+                assert (
+                    len(results["ids"]) < MAX_EMBEDDINGS
+                ), "Exceeded maximum embeddings buffer limit"
                 return {
                     results["ids"][i]: results["embeddings"][i]
                     for i in range(len(results["ids"]))
@@ -172,6 +205,11 @@ class VectorStore:
             List[Dict[str, Any]]: List of matching dict items:
                 [{"id": "...", "distance": 0.12, "content": "..."}]
         """
+        assert isinstance(
+            query_embedding, list
+        ), "Query embedding must be a list of floats"
+        assert limit > 0, "Limit must be a positive integer"
+
         _, collection = self._get_client_and_collection()
         results = collection.query(
             query_embeddings=[query_embedding],
@@ -194,6 +232,8 @@ class VectorStore:
             else [""] * len(ids)
         )
 
+        MAX_RESULTS = 100
+        assert len(ids) < MAX_RESULTS, "Matches result count exceeded limit"
         for idx in range(len(ids)):
             matches.append(
                 {

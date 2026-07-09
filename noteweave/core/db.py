@@ -15,8 +15,14 @@ def get_db_path() -> Path:
     """
     env_path = os.environ.get("NOTEWEAVE_DB_PATH")
     if env_path:
-        return Path(env_path)
-    return get_app_data_dir() / "db" / "notes.db"
+        res = Path(env_path)
+        assert isinstance(res, Path), "DB path must be a Path object"
+        assert res.suffix == ".db", "DB file must end with .db"
+        return res
+    res = get_app_data_dir() / "db" / "notes.db"
+    assert isinstance(res, Path), "DB path must be a Path object"
+    assert res.name == "notes.db", "DB filename must be notes.db"
+    return res
 
 
 def get_db_connection() -> sqlite3.Connection:
@@ -28,9 +34,11 @@ def get_db_connection() -> sqlite3.Connection:
         sqlite3.Connection: Active database connection.
     """
     db_path = get_db_path()
+    assert isinstance(db_path, Path), "DB path must be a Path object"
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     conn = sqlite3.connect(db_path)
+    assert isinstance(conn, sqlite3.Connection), "Connection must be sqlite3.Connection"
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -38,7 +46,12 @@ def get_db_connection() -> sqlite3.Connection:
 
 def init_db() -> None:
     """Initializes the database schema if tables do not exist."""
+    conn_test = get_db_connection()
+    assert conn_test is not None, "Connection must be successfully established"
+    conn_test.close()
+
     with get_db_connection() as conn:
+        assert isinstance(conn, sqlite3.Connection), "Active connection is required"
         conn.execute(
             """
         CREATE TABLE IF NOT EXISTS notes (

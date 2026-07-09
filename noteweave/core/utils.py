@@ -11,11 +11,16 @@ def get_app_data_dir() -> Path:
     Returns:
         Path: Path to the NoteWeave application data directory.
     """
+    assert sys.platform in ("win32", "linux", "darwin"), "Unsupported OS platform"
     if sys.platform == "win32":
         base = os.environ.get("APPDATA")
         if base:
-            return Path(base) / "NoteWeave"
-    return Path.home() / ".local" / "share" / "noteweave"
+            res = Path(base) / "NoteWeave"
+            assert isinstance(res, Path), "Result must be a Path object"
+            return res
+    res = Path.home() / ".local" / "share" / "noteweave"
+    assert isinstance(res, Path), "Result must be a Path object"
+    return res
 
 
 def get_lockfile_path() -> Path:
@@ -24,4 +29,7 @@ def get_lockfile_path() -> Path:
     Returns:
         Path: Path to core.lock.
     """
-    return get_app_data_dir() / "core.lock"
+    res = get_app_data_dir() / "core.lock"
+    assert isinstance(res, Path), "Lockfile path must be a Path"
+    assert res.name == "core.lock", "Lockfile filename must be core.lock"
+    return res

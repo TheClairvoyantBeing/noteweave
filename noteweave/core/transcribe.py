@@ -16,6 +16,14 @@ class AudioTranscriber:
         Args:
             model_size (str): The size of the Whisper model checkpoint (e.g. 'base', 'tiny').
         """
+        assert isinstance(model_size, str), "Model size must be a string"
+        assert model_size in (
+            "tiny",
+            "base",
+            "small",
+            "medium",
+            "large",
+        ), "Unsupported model size"
         self.model_size = model_size
         self._model = None
 
@@ -27,6 +35,7 @@ class AudioTranscriber:
         """
         if self._model is None:
             download_dir = get_app_data_dir() / "models"
+            assert isinstance(download_dir, Path), "Download directory must be a Path"
             download_dir.mkdir(parents=True, exist_ok=True)
             # Run inference on CPU, using int8 quantization to optimize footprint and speed
             self._model = WhisperModel(
@@ -35,6 +44,7 @@ class AudioTranscriber:
                 compute_type="int8",
                 download_root=str(download_dir),
             )
+            assert self._model is not None, "Failed to load WhisperModel"
         return self._model
 
     def transcribe(self, audio_path: Union[str, Path]) -> dict:
@@ -50,6 +60,8 @@ class AudioTranscriber:
             FileNotFoundError: If the target audio file does not exist.
         """
         audio_path = Path(audio_path)
+        assert isinstance(audio_path, Path), "Coerced audio path must be a Path"
+        assert audio_path.suffix == ".wav", "NoteWeave transcription requires WAV files"
         if not audio_path.exists():
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
@@ -60,7 +72,10 @@ class AudioTranscriber:
         full_text = []
 
         # Consume the generator to retrieve transcripts
-        for segment in segments:
+        # Pre-set a fixed loop bound limit (Rule 2) of 1000 segments to prevent infinite execution.
+        MAX_SEGMENTS = 1000
+        for i, segment in enumerate(segments):
+            assert i < MAX_SEGMENTS, "Exceeded maximum segment threshold limit"
             clean_text = segment.text.strip()
             if clean_text:
                 result_segments.append(

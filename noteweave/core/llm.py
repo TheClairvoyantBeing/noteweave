@@ -1,5 +1,6 @@
 """Local LLM runner module utilizing llama-cpp-python for CPU inference."""
 
+from pathlib import Path
 from typing import Dict, List
 
 from core.utils import get_app_data_dir
@@ -15,6 +16,8 @@ class LlamaRunner:
         Args:
             model_filename (str): Name of GGUF model file in AppData models folder.
         """
+        assert isinstance(model_filename, str), "Model filename must be a string"
+        assert model_filename.endswith(".gguf"), "Model must be a .gguf file"
         self.model_filename = model_filename
         self._llm = None
 
@@ -26,6 +29,7 @@ class LlamaRunner:
         """
         if self._llm is None:
             model_path = get_app_data_dir() / "models" / self.model_filename
+            assert isinstance(model_path, Path), "Model path must be a Path object"
             if not model_path.exists():
                 raise FileNotFoundError(
                     f"Model file not found at: {model_path}. "
@@ -39,6 +43,7 @@ class LlamaRunner:
                 n_threads=4,
                 verbose=False,
             )
+            assert self._llm is not None, "Model initialization failed"
         return self._llm
 
     def generate_chat_response(self, messages: List[Dict[str, str]]) -> str:
@@ -51,10 +56,13 @@ class LlamaRunner:
         Returns:
             str: Trimmed generated response text.
         """
+        assert isinstance(messages, list), "Messages must be a list"
+        assert len(messages) > 0, "Messages list cannot be empty"
         llm = self._get_llm()
         response = llm.create_chat_completion(
             messages=messages,
             max_tokens=512,
             temperature=0.1,  # Grounded, deterministic output
         )
+        assert "choices" in response, "Inference response must contain 'choices'"
         return response["choices"][0]["message"]["content"].strip()

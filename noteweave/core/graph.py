@@ -1,7 +1,7 @@
 """Dynamic knowledge graph generation module for notes and link relationships."""
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 from core.db import get_db_connection
@@ -21,6 +21,9 @@ def cosine_similarity(v1: List[float], v2: List[float]) -> float:
     Returns:
         float: Cosine similarity score [0.0 - 1.0].
     """
+    assert isinstance(v1, (list, np.ndarray)), "Vector 1 must be a list or numpy array"
+    assert isinstance(v2, (list, np.ndarray)), "Vector 2 must be a list or numpy array"
+
     a = np.array(v1)
     b = np.array(v2)
     norm_a = np.linalg.norm(a)
@@ -30,23 +33,13 @@ def cosine_similarity(v1: List[float], v2: List[float]) -> float:
     return float(np.dot(a, b) / (norm_a * norm_b))
 
 
-def generate_graph(
+def _fetch_active_nodes(
     tag: Optional[str] = None, since: Optional[int] = None
-) -> Dict[str, Any]:
-    """Generates the dynamic nodes and edges JSON representing the knowledge graph.
+) -> Tuple[List[Dict[str, Any]], Set[str], List[Dict[str, Any]]]:
+    """Helper to fetch and filter active nodes from SQLite."""
+    assert tag is None or isinstance(tag, str), "Tag filter must be a string"
+    assert since is None or isinstance(since, int), "Since filter must be an integer"
 
-    Nodes represent active (non-deleted) notes.
-    Edges arise from manual links, tag overlap, and vector similarity.
-
-    Args:
-        tag (str, optional): Search tag filter.
-        since (int, optional): Unix timestamp filter (created_at >= since).
-
-    Returns:
-        Dict[str, Any]: Cytoscape-compatible format:
-            {"nodes": [{"id", "title", "tags"}], "edges": [{"source", "target", "reason", "weight"}]}
-    """
-    # 1. Fetch nodes from SQLite matching filters
     query_parts = ["is_deleted = 0"]
     params: List[Any] = []
 
@@ -60,7 +53,6 @@ def generate_graph(
         cursor = conn.execute(query_str, tuple(params))
         note_rows = cursor.fetchall()
 
-    # Convert rows to node structures and filter by tag if provided
     nodes = []
     active_ids = set()
     notes_list = []
@@ -71,7 +63,6 @@ def generate_graph(
         except Exception:
             note_tags = []
 
-        # Python-side tag filtering for JSON lists
         if tag and tag not in note_tags:
             continue
 
@@ -92,12 +83,20 @@ def generate_graph(
             }
         )
 
-    # 2. Generate Edges list
+    return nodes, active_ids, notes_list
+
+
+def _calculate_graph_edges(
+    notes_list: List[Dict[str, Any]], active_ids: Set[str]
+) -> List[Dict[str, Any]]:
+    """Helper to calculate manual, tag, and embedding similarity edges."""
+    assert isinstance(notes_list, list), "Notes list must be a list"
+    assert isinstance(active_ids, set), "Active IDs must be a set"
+
     edges = []
-    seen_edges = set()  # To prevent duplicate (source, target, reason) edges
+    seen_edges = set()
 
     def add_edge(src: str, tgt: str, reason: str, weight: float) -> None:
-        # Undirected edge ordering representation
         s_id, t_id = sorted([src, tgt])
         edge_key = (s_id, t_id, reason)
         if edge_key not in seen_edges:
@@ -111,39 +110,33 @@ def generate_graph(
                 }
             )
 
-    # A. Explicit Manual Links from SQLite links table
     with get_db_connection() as conn:
         cursor = conn.execute(
-            """
-            SELECT source_id, target_id, reason, weight FROM links
-            WHERE reason = 'manual';
-            """
+            "SELECT source_id, target_id, reason, weight FROM links WHERE reason = 'manual';"
         )
         manual_rows = cursor.fetchall()
 
     for row in manual_rows:
         src = row["source_id"]
         tgt = row["target_id"]
-        # Keep manual links only if both source and target notes are in active filtered nodes
         if src in active_ids and tgt in active_ids:
             add_edge(src, tgt, "manual", row["weight"])
 
-    # B. Dynamic Tag Overlaps
     num_notes = len(notes_list)
+    MAX_NOTES = 1000
+    assert num_notes < MAX_NOTES, "Exceeded maximum notes limit for graph computation"
+
     for i in range(num_notes):
         for j in range(i + 1, num_notes):
             n1 = notes_list[i]
             n2 = notes_list[j]
             overlap = set(n1["tags"]).intersection(n2["tags"])
             if overlap:
-                # Weight matches count of overlapping tags
                 add_edge(n1["id"], n2["id"], "tag_overlap", float(len(overlap)))
 
-    # C. Dynamic Embedding Cosine Similarity
     vector_store = VectorStore()
     all_embeddings = vector_store.get_all_embeddings()
 
-    # Calculate pairwise similarities between filtered active notes
     for i in range(num_notes):
         for j in range(i + 1, num_notes):
             id1 = notes_list[i]["id"]
@@ -152,5 +145,31 @@ def generate_graph(
                 sim = cosine_similarity(all_embeddings[id1], all_embeddings[id2])
                 if sim >= EMBEDDING_EDGE_THRESHOLD:
                     add_edge(id1, id2, "embedding_similarity", sim)
+
+    return edges
+
+
+def generate_graph(
+    tag: Optional[str] = None, since: Optional[int] = None
+) -> Dict[str, Any]:
+    """Generates the dynamic nodes and edges JSON representing the knowledge graph.
+
+    Nodes represent active (non-deleted) notes.
+    Edges arise from manual links, tag overlap, and vector similarity.
+
+    Args:
+        tag (str, optional): Search tag filter.
+        since (int, optional): Unix timestamp filter (created_at >= since).
+
+    Returns:
+        Dict[str, Any]: Cytoscape-compatible format:
+            {"nodes": [{"id", "title", "tags"}], "edges": [{"source", "target", "reason", "weight"}]}
+    """
+    nodes, active_ids, notes_list = _fetch_active_nodes(tag=tag, since=since)
+    assert isinstance(nodes, list), "Nodes output must be a list"
+    assert isinstance(active_ids, set), "Active IDs must be a set"
+
+    edges = _calculate_graph_edges(notes_list, active_ids)
+    assert isinstance(edges, list), "Edges output must be a list"
 
     return {"nodes": nodes, "edges": edges}

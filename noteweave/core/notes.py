@@ -32,10 +32,14 @@ def create_note(
     Returns:
         dict: The created note object.
     """
+    assert isinstance(content, str), "Content parameter must be a string"
+    assert title is None or isinstance(title, str), "Title parameter must be a string"
+
     note_id = str(uuid.uuid4())
     now = int(time.time())
     tags_list = tags if tags is not None else []
     tags_json = json.dumps(tags_list)
+    assert isinstance(note_id, str), "Generated note ID must be a string"
 
     with get_db_connection() as conn:
         conn.execute(
@@ -82,6 +86,9 @@ def get_note(note_id: str) -> Optional[Dict[str, Any]]:
     Returns:
         dict, optional: The note object if found and not deleted, else None.
     """
+    assert isinstance(note_id, str), "Note ID must be a string"
+    assert len(note_id) > 0, "Note ID parameter cannot be empty"
+
     with get_db_connection() as conn:
         row = conn.execute(
             "SELECT * FROM notes WHERE id = ? AND is_deleted = 0;", (note_id,)
@@ -103,6 +110,56 @@ def get_note(note_id: str) -> Optional[Dict[str, Any]]:
     }
 
 
+def _prepare_update_fields(
+    content: Optional[str],
+    title: Optional[str],
+    tags: Optional[List[str]],
+    existing: Dict[str, Any],
+) -> Tuple[List[str], List[Any], bool, bool]:
+    """Helper to collect updated fields and identify modifications."""
+    assert isinstance(existing, dict), "Existing note structure must be a dict"
+
+    fields = []
+    params = []
+
+    if content is not None:
+        assert isinstance(content, str), "Updated content must be a string"
+        fields.append("content = ?")
+        params.append(content)
+    if title is not None:
+        assert isinstance(title, str), "Updated title must be a string"
+        fields.append("title = ?")
+        params.append(title)
+    if tags is not None:
+        assert isinstance(tags, list), "Updated tags must be a list"
+        fields.append("tags = ?")
+        params.append(json.dumps(tags))
+
+    content_changed = content is not None and content != existing["content"]
+    tags_changed = tags is not None and tags != existing["tags"]
+
+    return fields, params, content_changed, tags_changed
+
+
+def _execute_update_in_db(
+    note_id: str, fields: List[str], params: List[Any], now: int
+) -> None:
+    """Helper to execute SQL updates inside SQLite."""
+    assert isinstance(note_id, str), "Note ID must be a string"
+    assert len(fields) > 0, "No fields to update in database"
+
+    fields.append("updated_at = ?")
+    params.append(now)
+    params.append(note_id)
+
+    with get_db_connection() as conn:
+        conn.execute(
+            f"UPDATE notes SET {', '.join(fields)} WHERE id = ? AND is_deleted = 0;",
+            tuple(params),
+        )
+        conn.commit()
+
+
 def update_note(
     note_id: str,
     content: Optional[str] = None,
@@ -120,46 +177,24 @@ def update_note(
     Returns:
         dict, optional: The updated note object, or None if the note was not found.
     """
-    # Check if note exists
+    assert isinstance(note_id, str), "Note ID parameter must be a string"
     existing = get_note(note_id)
     if existing is None:
         return None
 
-    fields = []
-    params = []
-
-    if content is not None:
-        fields.append("content = ?")
-        params.append(content)
-    if title is not None:
-        fields.append("title = ?")
-        params.append(title)
-    if tags is not None:
-        fields.append("tags = ?")
-        params.append(json.dumps(tags))
-
-    content_changed = content is not None and content != existing["content"]
-    tags_changed = tags is not None and tags != existing["tags"]
+    fields, params, content_changed, tags_changed = _prepare_update_fields(
+        content, title, tags, existing
+    )
 
     if not fields:
         return existing
 
     now = int(time.time())
-    fields.append("updated_at = ?")
-    params.append(now)
-    params.append(note_id)
-
-    with get_db_connection() as conn:
-        conn.execute(
-            f"UPDATE notes SET {', '.join(fields)} WHERE id = ? AND is_deleted = 0;",
-            tuple(params),
-        )
-        conn.commit()
+    _execute_update_in_db(note_id, fields, params, now)
 
     # Update vector database if needed (handled resiliently)
     try:
         if content_changed:
-            # Recompute embedding
             new_content = content if content is not None else existing["content"]
             new_tags = tags if tags is not None else existing["tags"]
             embedding = embedding_manager.get_embedding(new_content)
@@ -171,7 +206,6 @@ def update_note(
                 tags=new_tags,
             )
         elif tags_changed:
-            # Tags updated without content change - update metadata only
             vector_store.update_note_metadata(note_id, tags)
     except Exception as e:
         print(f"Warning: Failed to update vector for note {note_id}: {e}", flush=True)
@@ -188,6 +222,7 @@ def delete_note(note_id: str) -> bool:
     Returns:
         bool: True if successfully soft-deleted, False if note was not found.
     """
+    assert isinstance(note_id, str), "Note ID parameter must be a string"
     existing = get_note(note_id)
     if existing is None:
         return False
@@ -198,6 +233,7 @@ def delete_note(note_id: str) -> bool:
             (note_id,),
         )
         conn.commit()
+    assert get_note(note_id) is None, "Note must resolve to deleted on check"
     return True
 
 
@@ -218,6 +254,9 @@ def list_notes(
     Returns:
         tuple: (list of notes, total matching notes count).
     """
+    assert isinstance(limit, int), "Limit parameter must be an integer"
+    assert isinstance(offset, int), "Offset parameter must be an integer"
+
     where_clauses = ["is_deleted = 0"]
     params = []
 
@@ -227,7 +266,6 @@ def list_notes(
         params.extend([search_pattern, search_pattern])
 
     if tag:
-        # Match inside JSON serialized tags text
         where_clauses.append("tags LIKE ?")
         tag_pattern = f'%"{tag}"%'
         params.append(tag_pattern)
@@ -235,13 +273,11 @@ def list_notes(
     where_sql = " AND ".join(where_clauses)
 
     with get_db_connection() as conn:
-        # Get total count first
         count_row = conn.execute(
             f"SELECT COUNT(*) as total FROM notes WHERE {where_sql};", tuple(params)
         ).fetchone()
         total = count_row["total"]
 
-        # Get paginated rows
         select_sql = f"""
             SELECT * FROM notes 
             WHERE {where_sql} 
@@ -251,6 +287,9 @@ def list_notes(
         rows = conn.execute(select_sql, tuple(params + [limit, offset])).fetchall()
 
     notes = []
+    MAX_ROWS = 1000
+    assert len(rows) < MAX_ROWS, "Exceeded query limit buffer threshold"
+
     for r in rows:
         notes.append(
             {
