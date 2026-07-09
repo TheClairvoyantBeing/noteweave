@@ -13,6 +13,9 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState("Connecting to backend...");
   const [error, setError] = useState(null);
 
+  // Theme: "dark" (default) or "light" — persisted in localStorage
+  const [theme, setTheme] = useState(() => localStorage.getItem("noteweave-theme") || "dark");
+
   // Phase 2: RAG Chat Integration State
   const [activeTab, setActiveTab] = useState("editor"); // "editor" | "chat" | "graph"
   const [chatInput, setChatInput] = useState("");
@@ -34,6 +37,12 @@ export default function App() {
   const [graphRefreshTrigger, setGraphRefreshTrigger] = useState(0);
   const canvasRef = useRef(null);
   const cyRef = useRef(null);
+
+  // Apply data-theme to <html> whenever theme changes
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("noteweave-theme", theme);
+  }, [theme]);
 
   // Load the backend port dynamically on mount
   useEffect(() => {
@@ -423,15 +432,15 @@ export default function App() {
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
         <div>
           <h1 style={{ margin: 0 }}>✨ NoteWeave</h1>
-          <span style={{ fontSize: "0.85rem", color: statusMessage.includes("Offline") ? "#ef4444" : "#10b981" }}>
+          <span style={{ fontSize: "0.85rem", color: statusMessage.includes("Offline") ? "var(--accent-red)" : "#10b981" }}>
             ● {statusMessage}
           </span>
         </div>
         
-        <div style={{ display: "flex", gap: "1rem" }}>
+        <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
           {recording ? (
             <button className="btn btn-recording" onClick={handleStopRecording}>
-              🔴 Stop & Save Note
+              🔴 Stop &amp; Save Note
             </button>
           ) : (
             <button className="btn btn-primary" onClick={handleStartRecording}>
@@ -441,12 +450,21 @@ export default function App() {
           <button className="btn" onClick={handleCreateManualNote}>
             ➕ New Note
           </button>
+          {/* Theme toggle: sun = light, moon = dark */}
+          <button
+            id="theme-toggle"
+            className="btn-theme"
+            onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {theme === "dark" ? "☀️" : "🌙"}
+          </button>
         </div>
       </header>
 
       {/* Error Alert Box */}
       {error && (
-        <div style={{ background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem", color: "#fca5a5" }}>
+        <div style={{ background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--accent-red)", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem", color: "var(--accent-red-hover)" }}>
           <strong>⚠️ Warning:</strong> {error}
         </div>
       )}
@@ -550,7 +568,7 @@ export default function App() {
                     ))}
                     <input 
                       type="text"
-                      style={{ background: "rgba(255,255,255,0.05)", border: "none", outline: "none", color: "#fff", padding: "0.2rem 0.5rem", borderRadius: "4px", fontSize: "0.8rem", width: "100px" }}
+                      style={{ background: "var(--bg-panel-hover)", border: "none", outline: "none", color: "var(--text-primary)", padding: "0.2rem 0.5rem", borderRadius: "4px", fontSize: "0.8rem", width: "100px" }}
                       placeholder="+ Add tag..."
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && e.target.value.trim()) {

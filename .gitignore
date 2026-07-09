@@ -10,8 +10,8 @@ venv/
 node_modules/
 dist/
 build/
-ui-desktop/src-tauri/target/
-ui-desktop/src-tauri/gen/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
 
 
 # --- Rust (future native core, Phase 5+) ---
@@ -20,13 +20,13 @@ target/
 # --- Kotlin / Android (Phase 6) ---
 *.iml
 .gradle/
-ui-android/.gradle/
-ui-android/build/
-ui-android/app/build/
-ui-android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
 local.properties
 
-# --- Model weights: NEVER commit. Downloaded at first run via scripts/. ---
+# --- Model weights: NEVER commit. Downloaded at first run via scripts/download_models.py ---
 models/*.gguf
 models/*.bin
 models/*.onnx
@@ -48,13 +48,15 @@ vectors/*.index
 *.key
 *.pem
 
+# --- Compiled installers: built locally only, never pushed to GitHub ---
+installers/
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 
-# --- Documentation ---
-docs/
+# --- Internal docs kept off the public repo ---
 TASKS.md
 AGENTS.md
