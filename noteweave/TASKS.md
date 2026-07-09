@@ -77,13 +77,13 @@ least a few days (see `docs/09` R8 — validate the note-taking loop before inve
 in graph UI). Gate to exit: graph view renders, is clickable, and edges are
 explainable (hover shows why two notes are linked).*
 
-- [ ] P3-T1 — `core/graph.py`: nodes from notes; edges from tag overlap + embedding
-      cosine similarity above a configurable threshold.
-- [ ] P3-T2 — `GET /graph` → `{nodes, edges}` JSON per `docs/05-API-CONTRACTS.md`.
-- [ ] P3-T3 — Graph view in Tauri (Cytoscape.js in a webview); click node opens note.
-- [ ] P3-T4 — Manual linking: user creates/deletes explicit edges; persisted (see
-      `docs/04-DATA-MODEL.md` `links` table).
-- [ ] P3-T5 — Filters: by tag, by time window.
+- [x] P3-T1 — `core/graph.py`: nodes from notes; edges from tag overlap + embedding
+      cosine similarity above a configurable threshold. (Commit: 9f08f13, 2026-07-09)
+- [x] P3-T2 — `GET /graph` → `{nodes, edges}` JSON per `docs/05-API-CONTRACTS.md`. (Commit: 9f08f13, 2026-07-09)
+- [x] P3-T3 — Graph view in Tauri (Cytoscape.js in a webview); click node opens note. (Commit: 9f08f13, 2026-07-09)
+- [x] P3-T4 — Manual linking: user creates/deletes explicit edges; persisted (see
+      `docs/04-DATA-MODEL.md` `links` table). (Commit: 9f08f13, 2026-07-09)
+- [x] P3-T5 — Filters: by tag, by time window. (Commit: 9f08f13, 2026-07-09)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 3 completed. Implemented Cytoscape.js visualization, GET /graph and /links CRUD endpoints, numpy-based pairwise cosine similarity calculations, and tabbed graph interface with custom edge/node styling, manual linking dropdowns, and date/tag filters. Verified with 15 passing tests. Tagged locally as v0.3.0-graph-mvp.
 - `2026-07-09` — Phase 2 completed. Implemented SentenceTransformers embeddings, ChromaDB vector store, llama-cpp-python GGUF inference client, /query RAG pipeline, and React tabbed chat interface. Verified with 13 passing unit and integration tests including the 10-query golden set. Tagged locally as v0.2.0-rag-mvp.
 - `2026-07-09` — Phase 1 completed. Fully implemented local audio capture, Whisper transcription, SQLite notes CRUD endpoints, and chained recording-to-note pipeline. Scaffolded Tauri desktop shell and React frontend with premium UI styling. Tested all endpoints and modules with 100% test pass. Tagged locally as v0.1.0-windows-mvp.
 - `2026-07-09` — Phase 0 completed. Environment, virtualenv, dependencies, setup scripts, and pre-commit hooks configured locally. Pushing to GitHub remote deferred per user request.
