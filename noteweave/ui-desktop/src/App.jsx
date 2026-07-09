@@ -12,6 +12,19 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState("Connecting to backend...");
   const [error, setError] = useState(null);
 
+  // Phase 2: RAG Chat Integration State
+  const [activeTab, setActiveTab] = useState("editor"); // "editor" or "chat"
+  const [chatInput, setChatInput] = useState("");
+  const [chatHistory, setChatHistory] = useState([
+    {
+      role: "assistant",
+      content: "Hello! Ask me any question, and I will ground my answers using your notes context.",
+      sourceNoteIds: []
+    }
+  ]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef(null);
+
   // Load the backend port dynamically on mount
   useEffect(() => {
     async function resolveBackend() {
@@ -26,8 +39,7 @@ export default function App() {
           setError("Could not read backend port from lockfile. Please verify the Python core service is running.");
         }
       } else {
-        // Fallback for local web browser development
-        // Try searching standard ports or default to 8000
+        // Fallback for local browser testing
         setPort("8000");
       }
     }
@@ -40,6 +52,11 @@ export default function App() {
       fetchNotes();
     }
   }, [port]);
+
+  // Scroll chat history container on new message
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatHistory, chatLoading]);
 
   const getApiUrl = (endpoint) => `http://127.0.0.1:${port}${endpoint}`;
 
@@ -92,6 +109,9 @@ export default function App() {
       setActiveNote(newNote);
       setSessionId(null);
       setStatusMessage("Note created successfully");
+      
+      // Auto switch back to Editor to view the transcribed result
+      setActiveTab("editor");
     } catch (err) {
       setError("Failed to complete transcription pipeline.");
       console.error(err);
@@ -112,6 +132,7 @@ export default function App() {
       const newNote = await res.json();
       setNotes(prev => [newNote, ...prev]);
       setActiveNote(newNote);
+      setActiveTab("editor");
     } catch (err) {
       setError("Failed to create manual note.");
       console.error(err);
@@ -155,6 +176,73 @@ export default function App() {
       console.error(err);
       setError("Failed to delete note.");
     }
+  };
+
+  // Phase 2: RAG Chat query endpoint call handler
+  const handleSendChat = async (e) => {
+    if (e) e.preventDefault();
+    if (!chatInput.trim() || chatLoading) return;
+
+    const userQuery = chatInput;
+    setChatInput("");
+    setError(null);
+
+    // Append user message
+    setChatHistory(prev => [...prev, { role: "user", content: userQuery }]);
+    setChatLoading(true);
+
+    try {
+      const res = await fetch(getApiUrl("/query"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: userQuery })
+      });
+
+      if (res.status === 503) {
+        const errData = await res.json();
+        setError("Local LLM weights not found. Please run: 'python scripts/download_models.py' to download models.");
+        throw new Error("Inference engine not loaded");
+      }
+
+      if (!res.ok) throw new Error("RAG query pipeline error");
+
+      const data = await res.json();
+      setChatHistory(prev => [
+        ...prev,
+        {
+          role: "assistant",
+          content: data.answer,
+          sourceNoteIds: data.source_note_ids || []
+        }
+      ]);
+    } catch (err) {
+      console.error(err);
+      setChatHistory(prev => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "Sorry, I encountered an error executing retrieval inference. Make sure models are downloaded.",
+          sourceNoteIds: []
+        }
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleCitationClick = (noteId) => {
+    const matched = notes.find(n => n.id === noteId);
+    if (matched) {
+      setActiveNote(matched);
+      setActiveTab("editor");
+    } else {
+      setError("The cited note might have been deleted.");
+    }
+  };
+
+  const getNoteTitle = (noteId) => {
+    const matched = notes.find(n => n.id === noteId);
+    return matched ? matched.title || "Untitled Note" : "Deleted Note";
   };
 
   const formatDate = (timestamp) => {
@@ -210,7 +298,10 @@ export default function App() {
                 <div 
                   key={note.id} 
                   className={`note-item ${activeNote?.id === note.id ? "active" : ""}`}
-                  onClick={() => setActiveNote(note)}
+                  onClick={() => {
+                    setActiveNote(note);
+                    setActiveTab("editor");
+                  }}
                 >
                   <div className="note-item-title">{note.title || "Untitled Note"}</div>
                   <div className="note-item-excerpt">{note.content}</div>
@@ -221,68 +312,140 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Editor Area */}
+        {/* Dynamic Panel: Note Editor OR Chat Panel */}
         <main className="glass-panel main-content">
-          {activeNote ? (
-            <>
-              <div className="editor-header">
-                <input 
-                  type="text" 
-                  className="note-title-input" 
-                  value={activeNote.title} 
-                  onChange={(e) => handleUpdateNote({ title: e.target.value })}
-                  placeholder="Untitled Note"
-                />
-                <button 
-                  className="btn" 
-                  style={{ background: "rgba(239, 68, 68, 0.15)", color: "#f87171" }}
-                  onClick={() => handleDeleteNote(activeNote.id)}
-                >
-                  🗑️ Delete
-                </button>
-              </div>
+          {/* Tab Switcher Headers */}
+          <div className="tabs-header">
+            <button 
+              className={`tab-btn ${activeTab === "editor" ? "active" : ""}`}
+              onClick={() => setActiveTab("editor")}
+            >
+              📝 Note Editor
+            </button>
+            <button 
+              className={`tab-btn ${activeTab === "chat" ? "active" : ""}`}
+              onClick={() => setActiveTab("chat")}
+            >
+              💬 Ask NoteWeave (AI Chat)
+            </button>
+          </div>
 
-              <textarea 
-                className="note-textarea"
-                value={activeNote.content}
-                onChange={(e) => handleUpdateNote({ content: e.target.value })}
-                placeholder="Start writing..."
-              />
-
-              <div className="note-meta-panel">
-                <div>
-                  <strong>Created:</strong> {formatDate(activeNote.created_at)}
+          {activeTab === "editor" ? (
+            activeNote ? (
+              <>
+                <div className="editor-header">
+                  <input 
+                    type="text" 
+                    className="note-title-input" 
+                    value={activeNote.title} 
+                    onChange={(e) => handleUpdateNote({ title: e.target.value })}
+                    placeholder="Untitled Note"
+                  />
+                  <button 
+                    className="btn" 
+                    style={{ background: "rgba(239, 68, 68, 0.15)", color: "#f87171" }}
+                    onClick={() => handleDeleteNote(activeNote.id)}
+                  >
+                    🗑️ Delete
+                  </button>
                 </div>
-                {activeNote.audio_path && (
+
+                <textarea 
+                  className="note-textarea"
+                  value={activeNote.content}
+                  onChange={(e) => handleUpdateNote({ content: e.target.value })}
+                  placeholder="Start writing..."
+                />
+
+                <div className="note-meta-panel">
                   <div>
-                    <strong>🎙️ Audio Path:</strong> <code>{activeNote.audio_path}</code>
+                    <strong>Created:</strong> {formatDate(activeNote.created_at)}
+                  </div>
+                  {activeNote.audio_path && (
+                    <div>
+                      <strong>🎙️ Audio Path:</strong> <code>{activeNote.audio_path}</code>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", width: "100%", marginTop: "0.5rem" }}>
+                    <strong>Tags:</strong>
+                    {activeNote.tags?.map((tag, idx) => (
+                      <span key={idx} className="tag-badge">{tag}</span>
+                    ))}
+                    <input 
+                      type="text"
+                      style={{ background: "rgba(255,255,255,0.05)", border: "none", outline: "none", color: "#fff", padding: "0.2rem 0.5rem", borderRadius: "4px", fontSize: "0.8rem", width: "100px" }}
+                      placeholder="+ Add tag..."
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && e.target.value.trim()) {
+                          const newTag = e.target.value.trim();
+                          if (!activeNote.tags?.includes(newTag)) {
+                            handleUpdateNote({ tags: [...(activeNote.tags || []), newTag] });
+                          }
+                          e.target.value = "";
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
+                <h3>Select a note or create a new one to start writing.</h3>
+              </div>
+            )
+          ) : (
+            /* Phase 2: RAG AI Chat Panel */
+            <div className="chat-container">
+              <div className="chat-history">
+                {chatHistory.map((msg, idx) => (
+                  <div key={idx} style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+                    <div className={`chat-msg ${msg.role}`}>
+                      <div>{msg.content}</div>
+                      
+                      {/* Interactive Grounding Citations */}
+                      {msg.role === "assistant" && msg.sourceNoteIds && msg.sourceNoteIds.length > 0 && (
+                        <div className="citations-panel">
+                          <strong style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginBottom: "0.2rem" }}>
+                            Source References:
+                          </strong>
+                          {msg.sourceNoteIds.map((noteId) => (
+                            <span 
+                              key={noteId} 
+                              className="citation-card"
+                              onClick={() => handleCitationClick(noteId)}
+                            >
+                              📖 {getNoteTitle(noteId)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                
+                {chatLoading && (
+                  <div className="chat-msg assistant" style={{ fontStyle: "italic" }}>
+                    🔄 Llama is searching your notes and generating response...
                   </div>
                 )}
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", width: "100%", marginTop: "0.5rem" }}>
-                  <strong>Tags:</strong>
-                  {activeNote.tags?.map((tag, idx) => (
-                    <span key={idx} className="tag-badge">{tag}</span>
-                  ))}
-                  <input 
-                    type="text"
-                    style={{ background: "rgba(255,255,255,0.05)", border: "none", outline: "none", color: "#fff", padding: "0.2rem 0.5rem", borderRadius: "4px", fontSize: "0.8rem", width: "100px" }}
-                    placeholder="+ Add tag..."
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && e.target.value.trim()) {
-                        const newTag = e.target.value.trim();
-                        if (!activeNote.tags?.includes(newTag)) {
-                          handleUpdateNote({ tags: [...(activeNote.tags || []), newTag] });
-                        }
-                        e.target.value = "";
-                      }
-                    }}
-                  />
-                </div>
+                
+                <div ref={chatEndRef} />
               </div>
-            </>
-          ) : (
-            <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
-              <h3>Select a note or create a new one to start writing.</h3>
+
+              {/* Chat Input Area */}
+              <form className="chat-input-area" onSubmit={handleSendChat}>
+                <input 
+                  type="text" 
+                  className="chat-input"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Ask a question about your saved notes..."
+                  disabled={chatLoading}
+                />
+                <button type="submit" className="btn btn-primary" disabled={chatLoading}>
+                  Send
+                </button>
+              </form>
             </div>
           )}
         </main>
