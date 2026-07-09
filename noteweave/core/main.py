@@ -8,11 +8,17 @@ from pathlib import Path
 import uvicorn
 from core.audio import AudioRecorder
 from core.db import init_db
+from core.embeddings import EmbeddingManager, VectorStore
+from core.llm import LlamaRunner
 from core.notes import create_note, delete_note, get_note, list_notes, update_note
 from core.transcribe import AudioTranscriber
 from core.utils import get_app_data_dir, get_lockfile_path
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel
+
+
+class QueryRequest(BaseModel):
+    question: str
 
 
 class StopRecordRequest(BaseModel):
@@ -43,6 +49,9 @@ class NotesFromRecordingRequest(BaseModel):
 # Instantiate global audio recorder and transcriber
 recorder = AudioRecorder()
 transcriber = AudioTranscriber()
+embedding_manager = EmbeddingManager()
+vector_store = VectorStore()
+llm_runner = LlamaRunner()
 
 
 def find_free_port() -> int:
@@ -300,6 +309,104 @@ def create_note_from_recording(req: NotesFromRecordingRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
+
+
+@app.post("/query", status_code=status.HTTP_200_OK)
+def query_rag_pipeline(req: QueryRequest) -> dict:
+    """Queries the local RAG pipeline retrieving context from ChromaDB and SQLite.
+
+    Args:
+        req (QueryRequest): Request containing the user's question.
+
+    Returns:
+        dict: RAG query response answer and references.
+    """
+    try:
+        # 1. Embed query
+        query_embedding = embedding_manager.get_embedding(req.question)
+
+        # 2. Search ChromaDB for top-5 candidates (HNSW Cosine space)
+        matches = vector_store.query_similar_notes(query_embedding, limit=5)
+
+        # 3. Filter candidates using cosine similarity threshold (1 - distance >= 0.72 -> distance <= 0.28)
+        THRESHOLD = 0.72
+        filtered_matches = [m for m in matches if (1.0 - m["distance"]) >= THRESHOLD]
+
+        if not filtered_matches:
+            return {
+                "answer": "No relevant notes found.",
+                "source_note_ids": [],
+                "confidence": "no_match",
+            }
+
+        # 4. Retrieve content from SQLite to ensure notes are not soft-deleted and fetch titles
+        context_blocks = []
+        source_note_ids = []
+
+        for match in filtered_matches:
+            note_id = match["id"]
+            note = get_note(note_id)
+            if note and not note.get("is_deleted", 0):
+                title = note.get("title") or "Untitled Note"
+                content = note.get("content", "")
+                context_blocks.append(f"Note (Title: {title}):\n{content}")
+                source_note_ids.append(note_id)
+
+        if not context_blocks:
+            return {
+                "answer": "No relevant notes found.",
+                "source_note_ids": [],
+                "confidence": "no_match",
+            }
+
+        # 5. Build prompt and invoke local LLM runner
+        context_text = "\n\n".join(context_blocks)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are NoteWeave, a helpful personal notes assistant. "
+                    "Answer the user's question using ONLY the provided notes context. "
+                    "Ensure your answer is directly supported by the notes context, and do not use outside knowledge. "
+                    "If the notes context does not contain the answer, say 'No relevant notes found.'"
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Notes Context:\n{context_text}\n\nQuestion: {req.question}\nAnswer:",
+            },
+        ]
+
+        answer = llm_runner.generate_chat_response(messages)
+
+        if "no relevant notes found" in answer.lower():
+            return {
+                "answer": "No relevant notes found.",
+                "source_note_ids": [],
+                "confidence": "no_match",
+            }
+
+        return {
+            "answer": answer,
+            "source_note_ids": source_note_ids,
+            "confidence": "grounded",
+        }
+
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": {
+                    "code": "MODEL_NOT_FOUND",
+                    "message": str(e),
+                }
+            },
         )
     except Exception as e:
         raise HTTPException(

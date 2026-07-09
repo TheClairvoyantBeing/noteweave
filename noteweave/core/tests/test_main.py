@@ -157,3 +157,40 @@ def test_notes_from_recording(mock_transcriber: patch, mock_recorder: patch) -> 
     assert payload["content"] == "Hello from mic recording"
     assert payload["audio_path"] == "audio/rec.wav"
     assert payload["transcript_raw"] == "Hello from mic recording"
+
+
+@patch("core.main.embedding_manager")
+@patch("core.main.vector_store")
+@patch("core.main.llm_runner")
+def test_query_rag_endpoint(
+    mock_llm_runner: patch, mock_vector_store: patch, mock_embedding_manager: patch
+) -> None:
+    """Verifies the /query RAG endpoint logic with mocked model executions."""
+    # 1. Create a note via API
+    res_create = client.post(
+        "/notes",
+        json={
+            "content": "RAG architecture discussion",
+            "title": "Architecture",
+            "tags": ["rag"],
+        },
+    )
+    assert res_create.status_code == 201
+    note_id = res_create.json()["id"]
+
+    # 2. Configure mock outputs
+    mock_embedding_manager.get_embedding.return_value = [0.1] * 384
+    mock_vector_store.query_similar_notes.return_value = [
+        {"id": note_id, "distance": 0.1, "content": "RAG architecture discussion"}
+    ]
+    mock_llm_runner.generate_chat_response.return_value = (
+        "The architecture uses ChromaDB."
+    )
+
+    # 3. Request search/grounding
+    response = client.post("/query", json={"question": "What database is used?"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["answer"] == "The architecture uses ChromaDB."
+    assert payload["source_note_ids"] == [note_id]
+    assert payload["confidence"] == "grounded"
