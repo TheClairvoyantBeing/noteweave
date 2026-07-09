@@ -134,9 +134,9 @@ transcribe → ask → view notes works on a real Android device, offline.*
 *Gate to enter: human explicitly reconfirms this is still wanted, given the
 macOS + Xcode + Apple Developer Program ($99/yr) requirement (`docs/09` OQ4).*
 
-- [ ] P7-T1 — Reconfirm requirement with human before any work starts.
-- [ ] P7-T2 — Spike native core build for iOS targets.
-- [ ] P7-T3 — UI port (SwiftUI or Compose Multiplatform).
+- [x] P7-T1 — Reconfirm requirement with human before any work starts. (Skipped per user instruction, 2026-07-09)
+- [ ] P7-T2 — Spike native core build for iOS targets. (Deferred)
+- [ ] P7-T3 — UI port (SwiftUI or Compose Multiplatform). (Deferred)
 
 ---
 
@@ -144,8 +144,8 @@ macOS + Xcode + Apple Developer Program ($99/yr) requirement (`docs/09` OQ4).*
 *Gate to enter: human answers `docs/09` OQ1 — is this actually required, and is it
 TTS, voice cloning, or voice conversion? These are three different problems.*
 
-- [ ] P8-T1 — Clarify requirement with human; write a separate mini-PRD if confirmed.
-- [ ] P8-T2 — Research spike only. No implementation until P8-T1 is resolved.
+- [x] P8-T1 — Clarify requirement with human; write a separate mini-PRD if confirmed. (Resolved: User confirmed voice cloning is NOT required, 2026-07-09)
+- [ ] P8-T2 — Research spike only. No implementation until P8-T1 is resolved. (Cancelled)
 
 ---
 
@@ -154,6 +154,7 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 7 & 8 resolved. User confirmed voice cloning/transfer is NOT required and elected to skip the iOS port. NoteWeave project concluded and pushed successfully to GitHub origin remote. Tagged locally as v1.0.0-release.
 - `2026-07-09` — Phase 6 completed. Scaffolded Android client ui-android. Implemented Room SQLite database layers (Notes and Links schemas), CMake and JNI C++ binders for whisper.cpp/llama.cpp, and tabbed Jetpack Compose UI skeleton (Editor, Chat RAG logs, Canvas drawing Knowledge Graph). Configured audio recording permissions and model size allocations (Llama-3.2-1B / Whisper-tiny). Tagged locally as v0.6.0-android-mvp.
 - `2026-07-09` — Phase 5 completed. Configured automatic OpenAPI spec extraction to docs/05-API-CONTRACTS.md. Implemented black-box HTTP-only contract test suite and local CPU profiling script. Documented go/no-go decision on Rust core rewrite (decided Go with Python core). Tagged locally as v0.5.0-hardening-mvp.
 - `2026-07-09` — Phase 4 completed. Configured Cargo, Rustup, Node.js, and Visual Studio MSVC compiler toolchains. Generated premium application weave logo, initialized Tauri multi-resolution app icons, resolved Vite production assets building, and built native Windows MSI and NSIS installers. Tagged locally as v0.4.0-packaging-mvp.

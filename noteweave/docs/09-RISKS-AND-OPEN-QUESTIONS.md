@@ -23,10 +23,10 @@ default yourself.
 
 | ID | Question | Blocks |
 |---|---|---|
-| OQ1 | Is voice cloning/conversion actually required? If yes: TTS (text→speech in your voice), voice cloning (clone a voice from samples), or voice conversion (convert existing audio to sound like a target voice)? These are three different problems with different models. | Phase 8 |
+| OQ1 | **Resolved (2026-07-09)**: User explicitly confirmed voice cloning/transfer is NOT required. Phase 8 scoped out of the project. | - |
 | OQ2 | Expected note volume (dozens? thousands? tens of thousands?) — affects whether `chromadb` is sufficient or a proper on-disk ANN index is needed. | Phase 2 scaling decisions |
-| OQ3 | Minimum-spec hardware to support — CPU-only laptop, or is a GPU a safe assumption? Also needed for Android: which device tier is the target? | NFR-3, Phase 6 model tier |
-| OQ4 | Is iOS actually required, given the macOS + Xcode + $99/yr Apple Developer Program cost? | Phase 7 start/skip |
+| OQ3 | **Resolved (2026-07-09)**: Windows desktop uses Qwen2.5-3B and Whisper-base. Android mobile targets mid-range devices and utilizes Llama-3.2-1B and Whisper-tiny. | - |
+| OQ4 | **Resolved (2026-07-09)**: User confirmed iOS port is skipped due to environment setup costs. | - |
 | OQ5 | Solo developer only, or will others contribute? Determines whether direct-to-`main` commits (current default) or a PR-based workflow is appropriate. | `docs/07-GIT-WORKFLOW.md` branching model |
 | OQ6 | Which local LLM, specifically, and which language(s) for transcription (English-only vs. multilingual Whisper)? | Phase 2 (`core/llm.py`), model download size budget |
 
