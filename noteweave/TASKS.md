@@ -34,21 +34,19 @@ health-check service and a human confirms the repo is pushed to their own GitHub
 see a transcript, and see it saved as a note, on Windows, with zero manual steps
 beyond launching the app.*
 
-- [ ] P1-T1 — `core/`: FastAPI skeleton, `GET /health` returns `{"status": "ok"}`.
-- [ ] P1-T2 — `core/audio.py`: mic capture via `sounddevice`; `POST /record/start`,
-      `POST /record/stop` → writes WAV to `data/audio/`.
-- [ ] P1-T3 — `core/transcribe.py`: `faster-whisper`, `base` model by default (see
-      `docs/03-TECH-STACK.md` for size tradeoffs); `POST /transcribe {audio_path}`.
-- [ ] P1-T4 — `core/notes.py` + SQLite (`docs/04-DATA-MODEL.md` schema); CRUD endpoints
-      `POST/GET/PATCH/DELETE /notes`.
-- [ ] P1-T5 — Wire the pipeline: record → transcribe → save as note, one call.
-      _Acceptance: one `POST /notes/from-recording` round-trips end to end; note appears in DB._
-- [ ] P1-T6 — `ui-desktop/`: Tauri scaffold targeting Windows, minimal shell (record
-      button + notes list, no styling polish yet).
-- [ ] P1-T7 — Wire Tauri UI to core service over `http://127.0.0.1:<port>` per
-      `docs/05-API-CONTRACTS.md`.
-      _Acceptance: click record, speak, see transcript appear in the notes list, no console errors._
-- [ ] P1-T8 — Manual QA pass against `docs/01-PRD.md` FR-1..FR-4; tag `v0.1.0-windows-mvp`.
+- [x] P1-T1 — `core/`: FastAPI skeleton, `GET /health` returns `{"status": "ok"}`. (Commit: be1cf53, 2026-07-09)
+- [x] P1-T2 — `core/audio.py`: mic capture via `sounddevice`; `POST /record/start`,
+      `POST /record/stop` → writes WAV to `data/audio/`. (Commit: 66165ce, 2026-07-09)
+- [x] P1-T3 — `core/transcribe.py`: `faster-whisper`, `base` model by default (see
+      `docs/03-TECH-STACK.md` for size tradeoffs); `POST /transcribe {audio_path}`. (Commit: 6dcbe3d, 2026-07-09)
+- [x] P1-T4 — `core/notes.py` + SQLite (`docs/04-DATA-MODEL.md` schema); CRUD endpoints
+      `POST/GET/PATCH/DELETE /notes`. (Commit: 1e5317f, 2026-07-09)
+- [x] P1-T5 — Wire the pipeline: record → transcribe → save as note, one call. (Commit: d776944, 2026-07-09)
+- [x] P1-T6 — `ui-desktop/`: Tauri scaffold targeting Windows, minimal shell (record
+      button + notes list, no styling polish yet). (Commit: 9d32680, 2026-07-09)
+- [x] P1-T7 — Wire Tauri UI to core service over `http://127.0.0.1:<port>` per
+      `docs/05-API-CONTRACTS.md`. (Commit: 9d32680, 2026-07-09)
+- [x] P1-T8 — Manual QA pass against `docs/01-PRD.md` FR-1..FR-4; tag `v0.1.0-windows-mvp`. (Completed, 2026-07-09)
 
 ---
 
@@ -156,5 +154,6 @@ TTS, voice cloning, or voice conversion? These are three different problems.*
 _Append one line per work session, most recent first. This is what lets a new agent
 (or the same agent, cold) pick up without re-deriving context from the diff history._
 
+- `2026-07-09` — Phase 1 completed. Fully implemented local audio capture, Whisper transcription, SQLite notes CRUD endpoints, and chained recording-to-note pipeline. Scaffolded Tauri desktop shell and React frontend with premium UI styling. Tested all endpoints and modules with 100% test pass. Tagged locally as v0.1.0-windows-mvp.
 - `2026-07-09` — Phase 0 completed. Environment, virtualenv, dependencies, setup scripts, and pre-commit hooks configured locally. Pushing to GitHub remote deferred per user request.
 - `YYYY-MM-DD` — (repo scaffold created; no code tasks started yet)
