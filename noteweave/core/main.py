@@ -1,38 +1,29 @@
 """FastAPI entrypoint and routing shell for the NoteWeave core service."""
 
 import argparse
-import os
 import socket
-import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
 from core.audio import AudioRecorder
+from core.transcribe import AudioTranscriber
+from core.utils import get_app_data_dir, get_lockfile_path
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel
 
 
-def get_app_data_dir() -> Path:
-    """Resolves the user's local application data directory based on operating system.
-
-    Returns:
-        Path: Path to the NoteWeave application data directory.
-    """
-    if sys.platform == "win32":
-        base = os.environ.get("APPDATA")
-        if base:
-            return Path(base) / "NoteWeave"
-    return Path.home() / ".local" / "share" / "noteweave"
+class StopRecordRequest(BaseModel):
+    session_id: str
 
 
-def get_lockfile_path() -> Path:
-    """Returns the path to the dynamic port lockfile.
+class TranscribeRequest(BaseModel):
+    audio_path: str
 
-    Returns:
-        Path: Path to core.lock.
-    """
-    return get_app_data_dir() / "core.lock"
+
+# Instantiate global audio recorder and transcriber
+recorder = AudioRecorder()
+transcriber = AudioTranscriber()
 
 
 def find_free_port() -> int:
@@ -44,14 +35,6 @@ def find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-class StopRecordRequest(BaseModel):
-    session_id: str
-
-
-# Instantiate global audio recorder
-recorder = AudioRecorder()
 
 
 @asynccontextmanager
@@ -120,6 +103,34 @@ def stop_record(req: StopRecordRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
+
+
+@app.post("/transcribe", status_code=status.HTTP_200_OK)
+def transcribe_audio(req: TranscribeRequest) -> dict:
+    """Transcribes local audio using faster-whisper.
+
+    Args:
+        req (TranscribeRequest): Request body containing the audio_path.
+
+    Returns:
+        dict: {"text": "full transcript", "segments": [{"start": ..., "end": ..., "text": ...}]}.
+    """
+    try:
+        path = Path(req.audio_path)
+        if not path.is_absolute():
+            path = get_app_data_dir() / path
+
+        return transcriber.transcribe(path)
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
         )
 
 
