@@ -31,10 +31,24 @@ class LlamaRunner:
             model_path = get_app_data_dir() / "models" / self.model_filename
             assert isinstance(model_path, Path), "Model path must be a Path object"
             if not model_path.exists():
-                raise FileNotFoundError(
-                    f"Model file not found at: {model_path}. "
-                    "Run 'python scripts/download_models.py' first."
+                model_path.parent.mkdir(parents=True, exist_ok=True)
+                url = (
+                    "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
+                    "qwen2.5-3b-instruct-q4_k_m.gguf"
                 )
+                import urllib.request
+
+                try:
+                    urllib.request.urlretrieve(url, model_path)
+                except Exception as e:
+                    if model_path.exists():
+                        try:
+                            model_path.unlink()
+                        except OSError:
+                            pass
+                    raise FileNotFoundError(
+                        f"Model file not found and automatic download failed: {e}"
+                    )
 
             # Instantiates model on CPU with a context size of 2048 tokens
             self._llm = Llama(
