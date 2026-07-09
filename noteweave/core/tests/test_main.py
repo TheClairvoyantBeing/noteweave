@@ -1,12 +1,33 @@
 """Tests for the main entrypoint and health routes."""
 
+import os
 from pathlib import Path
+from typing import Generator
 from unittest.mock import patch
 
+import pytest
+from core.db import init_db
 from core.main import app
 from fastapi.testclient import TestClient
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def test_db(tmp_path: Path) -> Generator[None, None, None]:
+    """Configures a temporary SQLite database for testing API endpoints."""
+    db_file = tmp_path / "test_main_notes.db"
+    old_env = os.environ.get("NOTEWEAVE_DB_PATH")
+    os.environ["NOTEWEAVE_DB_PATH"] = str(db_file)
+
+    init_db()
+
+    yield
+
+    if old_env is not None:
+        os.environ["NOTEWEAVE_DB_PATH"] = old_env
+    else:
+        del os.environ["NOTEWEAVE_DB_PATH"]
 
 
 def test_health() -> None:
@@ -47,3 +68,55 @@ def test_transcribe_flow(mock_transcriber: patch) -> None:
         "text": "Hello world",
         "segments": [{"start": 0.0, "end": 2.5, "text": "Hello world"}],
     }
+
+
+def test_api_notes_crud() -> None:
+    """Verifies notes API endpoints: POST, GET, PATCH, DELETE."""
+    # 1. Create a note (POST /notes)
+    response = client.post(
+        "/notes",
+        json={
+            "content": "API Integration Test content",
+            "title": "API Test",
+            "tags": ["api", "test"],
+            "audio_path": "audio/test.wav",
+        },
+    )
+    assert response.status_code == 201
+    payload = response.json()
+    note_id = payload["id"]
+    assert note_id is not None
+    assert payload["content"] == "API Integration Test content"
+    assert payload["title"] == "API Test"
+    assert payload["tags"] == ["api", "test"]
+
+    # 2. Get specific note (GET /notes/{id})
+    response_get = client.get(f"/notes/{note_id}")
+    assert response_get.status_code == 200
+    assert response_get.json()["content"] == "API Integration Test content"
+
+    # 3. List notes (GET /notes)
+    response_list = client.get("/notes?query=API")
+    assert response_list.status_code == 200
+    assert response_list.json()["total"] == 1
+    assert len(response_list.json()["notes"]) == 1
+    assert response_list.json()["notes"][0]["id"] == note_id
+
+    # 4. Update note (PATCH /notes/{id})
+    response_patch = client.patch(
+        f"/notes/{note_id}",
+        json={"content": "Updated content via API", "tags": ["api"]},
+    )
+    assert response_patch.status_code == 200
+    assert response_patch.json()["content"] == "Updated content via API"
+    assert response_patch.json()["tags"] == ["api"]
+    assert response_patch.json()["title"] == "API Test"  # Remains unchanged
+
+    # 5. Delete note (DELETE /notes/{id})
+    response_delete = client.delete(f"/notes/{note_id}")
+    assert response_delete.status_code == 200
+    assert response_delete.json() == {"deleted": True}
+
+    # 6. Retrieve deleted note (GET /notes/{id}) should return 404
+    response_deleted_get = client.get(f"/notes/{note_id}")
+    assert response_deleted_get.status_code == 404

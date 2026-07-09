@@ -7,6 +7,8 @@ from pathlib import Path
 
 import uvicorn
 from core.audio import AudioRecorder
+from core.db import init_db
+from core.notes import create_note, delete_note, get_note, list_notes, update_note
 from core.transcribe import AudioTranscriber
 from core.utils import get_app_data_dir, get_lockfile_path
 from fastapi import FastAPI, HTTPException, status
@@ -19,6 +21,19 @@ class StopRecordRequest(BaseModel):
 
 class TranscribeRequest(BaseModel):
     audio_path: str
+
+
+class NoteCreateRequest(BaseModel):
+    content: str
+    title: str = ""
+    tags: list[str] = []
+    audio_path: str | None = None
+
+
+class NoteUpdateRequest(BaseModel):
+    content: str | None = None
+    title: str | None = None
+    tags: list[str] | None = None
 
 
 # Instantiate global audio recorder and transcriber
@@ -40,6 +55,7 @@ def find_free_port() -> int:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manages the startup and shutdown lifecycle of the FastAPI application."""
+    init_db()
     yield
     # Cleanup lockfile on shutdown if it exists
     lock_path = get_lockfile_path()
@@ -132,6 +148,115 @@ def transcribe_audio(req: TranscribeRequest) -> dict:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
         )
+
+
+@app.post("/notes", status_code=status.HTTP_201_CREATED)
+def create_new_note(req: NoteCreateRequest) -> dict:
+    """Creates a new note.
+
+    Args:
+        req (NoteCreateRequest): Request body.
+
+    Returns:
+        dict: The created note object.
+    """
+    try:
+        return create_note(
+            content=req.content,
+            title=req.title,
+            tags=req.tags,
+            audio_path=req.audio_path,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
+
+
+@app.get("/notes", status_code=status.HTTP_200_OK)
+def get_notes_list(
+    query: str | None = None,
+    tag: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """Lists notes with search query, tag, and pagination parameters.
+
+    Returns:
+        dict: {"notes": [...], "total": N}.
+    """
+    try:
+        notes, total = list_notes(query=query, tag=tag, limit=limit, offset=offset)
+        return {"notes": notes, "total": total}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
+        )
+
+
+@app.get("/notes/{note_id}", status_code=status.HTTP_200_OK)
+def get_note_by_id(note_id: str) -> dict:
+    """Retrieves a specific note by ID.
+
+    Returns:
+        dict: The note object.
+    """
+    note = get_note(note_id)
+    if note is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": f"Note {note_id} not found",
+                }
+            },
+        )
+    return note
+
+
+@app.patch("/notes/{note_id}", status_code=status.HTTP_200_OK)
+def update_note_by_id(note_id: str, req: NoteUpdateRequest) -> dict:
+    """Updates a note's content, title, or tags.
+
+    Returns:
+        dict: The updated note object.
+    """
+    note = update_note(note_id, content=req.content, title=req.title, tags=req.tags)
+    if note is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": f"Note {note_id} not found",
+                }
+            },
+        )
+    return note
+
+
+@app.delete("/notes/{note_id}", status_code=status.HTTP_200_OK)
+def delete_note_by_id_endpoint(note_id: str) -> dict:
+    """Soft-deletes a note by setting its is_deleted flag.
+
+    Returns:
+        dict: {"deleted": True}.
+    """
+    success = delete_note(note_id)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": f"Note {note_id} not found",
+                }
+            },
+        )
+    return {"deleted": True}
 
 
 if __name__ == "__main__":
