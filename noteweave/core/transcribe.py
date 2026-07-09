@@ -1,6 +1,7 @@
 """Transcription module wrapping faster-whisper to transcribe WAV files on CPU."""
 
 from pathlib import Path
+from typing import Union
 
 from core.utils import get_app_data_dir
 from faster_whisper import WhisperModel
@@ -36,7 +37,7 @@ class AudioTranscriber:
             )
         return self._model
 
-    def transcribe(self, audio_path: Path) -> dict:
+    def transcribe(self, audio_path: Union[str, Path]) -> dict:
         """Transcribes the target audio file.
 
         Args:
@@ -48,6 +49,7 @@ class AudioTranscriber:
         Raises:
             FileNotFoundError: If the target audio file does not exist.
         """
+        audio_path = Path(audio_path)
         if not audio_path.exists():
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
