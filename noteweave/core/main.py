@@ -326,6 +326,76 @@ def create_note_from_recording(req: NotesFromRecordingRequest) -> dict:
         )
 
 
+def _retrieve_rag_context(question: str) -> tuple[str, list[str]]:
+    """Helper to retrieve and format note context for RAG.
+
+    Args:
+        question (str): User query.
+
+    Returns:
+        tuple[str, list[str]]: Bounded context text and list of source note IDs.
+    """
+    assert isinstance(question, str), "Question must be a string"
+    assert len(question) > 0, "Question cannot be empty"
+
+    query_embedding = embedding_manager.get_embedding(question)
+    assert isinstance(query_embedding, list), "Embedding output must be a list"
+
+    matches = vector_store.query_similar_notes(query_embedding, limit=5)
+    assert isinstance(matches, list), "Matches must be a list"
+
+    THRESHOLD = 0.72
+    filtered_matches = [m for m in matches if (1.0 - m["distance"]) >= THRESHOLD]
+
+    context_blocks = []
+    source_note_ids = []
+
+    for match in filtered_matches:
+        note_id = match["id"]
+        note = get_note(note_id)
+        if note and not note.get("is_deleted", 0):
+            title = note.get("title") or "Untitled Note"
+            content = note.get("content", "")
+            context_blocks.append(f"Note (Title: {title}):\n{content}")
+            source_note_ids.append(note_id)
+
+    return "\n\n".join(context_blocks), source_note_ids
+
+
+def _generate_rag_answer(question: str, context: str) -> str:
+    """Helper to query the local LLM with retrieved context.
+
+    Args:
+        question (str): User query.
+        context (str): Bounded notes context.
+
+    Returns:
+        str: Generated chat answer.
+    """
+    assert isinstance(question, str), "Question must be a string"
+    assert isinstance(context, str), "Context must be a string"
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are NoteWeave, a helpful personal notes assistant. "
+                "Answer the user's question using ONLY the provided notes context. "
+                "Ensure your answer is directly supported by the notes context, and do not use outside knowledge. "
+                "If the notes context does not contain the answer, say 'No relevant notes found.'"
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"Notes Context:\n{context}\n\nQuestion: {question}\nAnswer:",
+        },
+    ]
+
+    answer = llm_runner.generate_chat_response(messages)
+    assert isinstance(answer, str), "Inference answer must be a string"
+    return answer
+
+
 @app.post("/query", status_code=status.HTTP_200_OK)
 def query_rag_pipeline(req: QueryRequest) -> dict:
     """Queries the local RAG pipeline retrieving context from ChromaDB and SQLite.
@@ -336,63 +406,20 @@ def query_rag_pipeline(req: QueryRequest) -> dict:
     Returns:
         dict: RAG query response answer and references.
     """
+    assert req is not None, "Request body cannot be null"
+    assert isinstance(req.question, str), "Question parameter must be a string"
+
     try:
-        # 1. Embed query
-        query_embedding = embedding_manager.get_embedding(req.question)
+        context_text, source_note_ids = _retrieve_rag_context(req.question)
 
-        # 2. Search ChromaDB for top-5 candidates (HNSW Cosine space)
-        matches = vector_store.query_similar_notes(query_embedding, limit=5)
-
-        # 3. Filter candidates using cosine similarity threshold (1 - distance >= 0.72 -> distance <= 0.28)
-        THRESHOLD = 0.72
-        filtered_matches = [m for m in matches if (1.0 - m["distance"]) >= THRESHOLD]
-
-        if not filtered_matches:
+        if not context_text:
             return {
                 "answer": "No relevant notes found.",
                 "source_note_ids": [],
                 "confidence": "no_match",
             }
 
-        # 4. Retrieve content from SQLite to ensure notes are not soft-deleted and fetch titles
-        context_blocks = []
-        source_note_ids = []
-
-        for match in filtered_matches:
-            note_id = match["id"]
-            note = get_note(note_id)
-            if note and not note.get("is_deleted", 0):
-                title = note.get("title") or "Untitled Note"
-                content = note.get("content", "")
-                context_blocks.append(f"Note (Title: {title}):\n{content}")
-                source_note_ids.append(note_id)
-
-        if not context_blocks:
-            return {
-                "answer": "No relevant notes found.",
-                "source_note_ids": [],
-                "confidence": "no_match",
-            }
-
-        # 5. Build prompt and invoke local LLM runner
-        context_text = "\n\n".join(context_blocks)
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You are NoteWeave, a helpful personal notes assistant. "
-                    "Answer the user's question using ONLY the provided notes context. "
-                    "Ensure your answer is directly supported by the notes context, and do not use outside knowledge. "
-                    "If the notes context does not contain the answer, say 'No relevant notes found.'"
-                ),
-            },
-            {
-                "role": "user",
-                "content": f"Notes Context:\n{context_text}\n\nQuestion: {req.question}\nAnswer:",
-            },
-        ]
-
-        answer = llm_runner.generate_chat_response(messages)
+        answer = _generate_rag_answer(req.question, context_text)
 
         if "no relevant notes found" in answer.lower():
             return {
