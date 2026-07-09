@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import cytoscape from "./cytoscape.min.js";
+const cytoscape = typeof window !== "undefined" ? window.cytoscape : null;
 
 // Check if we are running inside Tauri's webview
 const isTauri = typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
