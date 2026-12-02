@@ -31,7 +31,6 @@ notebook/
 │   ├── src/            React UI (App.jsx, index.css)
 │   └── src-tauri/      Rust Tauri shell
 │
-├── android/            Android application (Phase 6, not yet active)
 ├── scripts/            Setup and utility scripts
 │   ├── install_windows.bat   One-click Python backend setup
 │   └── download_models.py    Download AI model weights

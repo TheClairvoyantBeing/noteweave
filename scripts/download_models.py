@@ -1,4 +1,4 @@
-﻿"""
+r"""
 download_models.py
 ==================
 First-run model setup script for NoteWeave.
