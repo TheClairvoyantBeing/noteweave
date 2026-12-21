@@ -458,7 +458,7 @@ export default function App() {
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
         <div>
           <h1 style={{ margin: 0 }}>âœ¨ NoteWeave</h1>
-          <span style={{ fontSize: "0.85rem", color: statusMessage.includes("Offline") ? "var(--accent-red)" : "#10b981" }}>
+          <span role="status" aria-live="polite" style={{ fontSize: "0.85rem", color: statusMessage.includes("Offline") ? "var(--accent-red)" : "#10b981" }}>
             â— {statusMessage}
           </span>
         </div>
@@ -482,6 +482,7 @@ export default function App() {
             className="btn-theme"
             onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           >
             {theme === "dark" ? "â˜€ï¸" : "ðŸŒ™"}
           </button>
@@ -490,7 +491,7 @@ export default function App() {
 
       {/* Error Alert Box */}
       {error && (
-        <div style={{ background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--accent-red)", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem", color: "var(--accent-red-hover)" }}>
+        <div role="alert" aria-live="assertive" style={{ background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--accent-red)", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem", color: "var(--accent-red-hover)" }}>
           <strong>âš ï¸ Warning:</strong> {error}
         </div>
       )}
@@ -498,7 +499,7 @@ export default function App() {
       {/* Main App Grid */}
       <div className="app-container">
         {/* Sidebar Notes List */}
-        <aside className="glass-panel sidebar">
+        <aside className="glass-panel sidebar" aria-label="Notes list">
           <h2>Your Notes</h2>
           <div className="notes-list">
             {notes.length === 0 ? (
@@ -528,23 +529,29 @@ export default function App() {
         </aside>
 
         {/* Dynamic Panel: Note Editor OR Chat Panel OR Knowledge Graph */}
-        <main className="glass-panel main-content">
+        <main className="glass-panel main-content" aria-label="Workspace">
           {/* Tab Switcher Headers */}
-          <div className="tabs-header">
+          <div className="tabs-header" role="tablist" aria-label="Workspace views">
             <button 
               className={`tab-btn ${activeTab === "editor" ? "active" : ""}`}
+              role="tab"
+              aria-selected={activeTab === "editor"}
               onClick={() => setActiveTab("editor")}
             >
               ðŸ“ Note Editor
             </button>
             <button 
               className={`tab-btn ${activeTab === "chat" ? "active" : ""}`}
+              role="tab"
+              aria-selected={activeTab === "chat"}
               onClick={() => setActiveTab("chat")}
             >
               ðŸ’¬ Ask NoteWeave
             </button>
             <button 
               className={`tab-btn ${activeTab === "graph" ? "active" : ""}`}
+              role="tab"
+              aria-selected={activeTab === "graph"}
               onClick={() => setActiveTab("graph")}
             >
               ðŸ•¸ï¸ Knowledge Graph
@@ -557,7 +564,8 @@ export default function App() {
                 <div className="editor-header">
                   <input 
                     type="text" 
-                    className="note-title-input" 
+                    className="note-title-input"
+                    aria-label="Note title" 
                     value={activeNote.title} 
                     onChange={(e) => handleUpdateNote({ title: e.target.value })}
                     placeholder="Untitled Note"
@@ -573,6 +581,7 @@ export default function App() {
 
                 <textarea 
                   className="note-textarea"
+                  aria-label="Note content"
                   value={activeNote.content}
                   onChange={(e) => handleUpdateNote({ content: e.target.value })}
                   placeholder="Start writing..."
@@ -656,6 +665,7 @@ export default function App() {
                 <input 
                   type="text" 
                   className="chat-input"
+                  aria-label="Ask a question about your saved notes"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder="Ask a question about your saved notes..."
@@ -727,7 +737,7 @@ export default function App() {
               </div>
 
               {/* Cytoscape canvas container ref */}
-              <div className="graph-canvas" ref={canvasRef} />
+              <div className="graph-canvas" ref={canvasRef} role="img" aria-label="Knowledge graph visualization" />
 
               {/* Graph Legend and guidance */}
               <div className="graph-legend">

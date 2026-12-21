@@ -19,8 +19,10 @@ class AudioRecorder:
         Args:
             sample_rate (int): The sample rate in Hz for recording. Defaults to 16000.
         """
-        assert isinstance(sample_rate, int), "Sample rate must be an integer"
-        assert sample_rate > 0, "Sample rate must be positive"
+        if not (isinstance(sample_rate, int)):
+            raise ValueError('Sample rate must be an integer')
+        if not (sample_rate > 0):
+            raise ValueError('Sample rate must be positive')
         self.sample_rate = sample_rate
         self.recording = False
         self.audio_data = []
@@ -32,8 +34,10 @@ class AudioRecorder:
         self, indata: np.ndarray, frames: int, time_info: dict, status: sd.CallbackFlags
     ) -> None:
         """Internal callback for sounddevice InputStream to collect audio buffers."""
-        assert isinstance(indata, np.ndarray), "Input data must be a numpy array"
-        assert isinstance(frames, int), "Frames must be an integer"
+        if not (isinstance(indata, np.ndarray)):
+            raise ValueError('Input data must be a numpy array')
+        if not (isinstance(frames, int)):
+            raise ValueError('Frames must be an integer')
         if status:
             print(f"sounddevice status callback warning: {status}", flush=True)
         self.audio_data.append(indata.copy())
@@ -62,9 +66,11 @@ class AudioRecorder:
                 callback=self._callback,
                 dtype="float32",
             )
-            assert self.stream is not None, "Sounddevice stream instantiation failed"
+            if not (self.stream is not None):
+                raise ValueError('Sounddevice stream instantiation failed')
             self.stream.start()
-            assert self.recording is True, "Recorder should be in recording state"
+            if not (self.recording is True):
+                raise ValueError('Recorder should be in recording state')
             return self.session_id
 
     def stop_recording(self, session_id: str, output_dir: Path) -> Path:
@@ -80,8 +86,10 @@ class AudioRecorder:
         Raises:
             ValueError: If no session is active or session_id does not match.
         """
-        assert isinstance(session_id, str), "Session ID parameter must be a string"
-        assert isinstance(output_dir, Path), "Output directory must be a Path object"
+        if not (isinstance(session_id, str)):
+            raise ValueError('Session ID parameter must be a string')
+        if not (isinstance(output_dir, Path)):
+            raise ValueError('Output directory must be a Path object')
 
         with self.lock:
             if not self.recording:
@@ -94,8 +102,10 @@ class AudioRecorder:
             self.stream.close()
             self.stream = None
 
-            assert self.recording is False, "Recorder state should be stopped"
-            assert self.stream is None, "Recorder stream should be uninstantiated"
+            if not (self.recording is False):
+                raise ValueError('Recorder state should be stopped')
+            if not (self.stream is None):
+                raise ValueError('Recorder stream should be uninstantiated')
 
             if not self.audio_data:
                 raise ValueError("No audio data was captured during this session")
@@ -117,5 +127,6 @@ class AudioRecorder:
                 wf.setframerate(self.sample_rate)
                 wf.writeframes(audio_int16.tobytes())
 
-            assert file_path.exists(), "WAV file was not successfully written to disk"
+            if not (file_path.exists()):
+                raise ValueError('WAV file was not successfully written to disk')
             return file_path

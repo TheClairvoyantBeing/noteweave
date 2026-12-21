@@ -1,20 +1,12 @@
+# Configured for pre-commit 4.7.0 and ruff 0.17.7
+minimum_pre_commit_version: "4.7.0"
+
 repos:
-  - repo: https://github.com/psf/black
-    rev: 24.4.2
-    hooks:
-      - id: black
-        files: ^noteweave/
-
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.4.10
+    rev: v0.17.7
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
-        files: ^noteweave/
-
-  - repo: https://github.com/pycqa/isort
-    rev: 5.13.2
-    hooks:
-      - id: isort
-        args: ["--profile", "black"]
-        files: ^noteweave/
+        files: ^(core|scripts)/.*\.py$
+      - id: ruff-format
+        files: ^(core|scripts)/.*\.py$

@@ -1,10 +1,15 @@
 """Local LLM runner module utilizing llama-cpp-python for CPU inference."""
 
+import logging
+import os
 from pathlib import Path
 from typing import Dict, List
 
-from core.utils import get_app_data_dir
+from core.utils import download_file_verified, get_app_data_dir
 from llama_cpp import Llama
+
+logger = logging.getLogger(__name__)
+DEFAULT_MODEL_TIMEOUT_SECONDS = 60.0
 
 
 class LlamaRunner:
@@ -16,8 +21,10 @@ class LlamaRunner:
         Args:
             model_filename (str): Name of GGUF model file in AppData models folder.
         """
-        assert isinstance(model_filename, str), "Model filename must be a string"
-        assert model_filename.endswith(".gguf"), "Model must be a .gguf file"
+        if not (isinstance(model_filename, str)):
+            raise ValueError('Model filename must be a string')
+        if not (model_filename.endswith('.gguf')):
+            raise ValueError('Model must be a .gguf file')
         self.model_filename = model_filename
         self._llm = None
 
@@ -29,26 +36,27 @@ class LlamaRunner:
         """
         if self._llm is None:
             model_path = get_app_data_dir() / "models" / self.model_filename
-            assert isinstance(model_path, Path), "Model path must be a Path object"
+            if not (isinstance(model_path, Path)):
+                raise ValueError('Model path must be a Path object')
             if not model_path.exists():
                 model_path.parent.mkdir(parents=True, exist_ok=True)
                 url = (
                     "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
                     "qwen2.5-3b-instruct-q4_k_m.gguf"
                 )
-                import urllib.request
-
+                expected_sha256 = os.environ.get("NOTEWEAVE_LLM_SHA256") or None
                 try:
-                    urllib.request.urlretrieve(url, model_path)
+                    download_file_verified(
+                        url,
+                        model_path,
+                        expected_sha256=expected_sha256,
+                        timeout=DEFAULT_MODEL_TIMEOUT_SECONDS,
+                    )
                 except Exception as e:
-                    if model_path.exists():
-                        try:
-                            model_path.unlink()
-                        except OSError:
-                            pass
+                    logger.warning("Automatic LLM model download failed: %s", e)
                     raise FileNotFoundError(
                         f"Model file not found and automatic download failed: {e}"
-                    )
+                    ) from e
 
             # Instantiates model on CPU with a context size of 2048 tokens
             self._llm = Llama(
@@ -57,7 +65,8 @@ class LlamaRunner:
                 n_threads=4,
                 verbose=False,
             )
-            assert self._llm is not None, "Model initialization failed"
+            if not (self._llm is not None):
+                raise ValueError('Model initialization failed')
         return self._llm
 
     def generate_chat_response(self, messages: List[Dict[str, str]]) -> str:
@@ -70,13 +79,16 @@ class LlamaRunner:
         Returns:
             str: Trimmed generated response text.
         """
-        assert isinstance(messages, list), "Messages must be a list"
-        assert len(messages) > 0, "Messages list cannot be empty"
+        if not (isinstance(messages, list)):
+            raise ValueError('Messages must be a list')
+        if not (len(messages) > 0):
+            raise ValueError('Messages list cannot be empty')
         llm = self._get_llm()
         response = llm.create_chat_completion(
             messages=messages,
             max_tokens=512,
             temperature=0.1,  # Grounded, deterministic output
         )
-        assert "choices" in response, "Inference response must contain 'choices'"
+        if not ('choices' in response):
+            raise ValueError("Inference response must contain 'choices'")
         return response["choices"][0]["message"]["content"].strip()

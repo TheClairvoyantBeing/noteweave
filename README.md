@@ -14,7 +14,7 @@ All your notes, audio, and AI processing stay on your device — nothing is sent
 ## Project Structure
 
 ```
-notebook/
+noteweave/
 ├── core/               Python backend (FastAPI + SQLite + Whisper + Chroma)
 │   ├── main.py         API entry point
 │   ├── audio.py        Microphone recording via sounddevice
@@ -25,7 +25,7 @@ notebook/
 │   ├── llm.py          Local LLM (llama-cpp-python)
 │   ├── links.py        Manual note links
 │   ├── db.py           SQLite schema + migrations
-│   └── tests/          pytest test suite (18 tests, all passing)
+│   └── tests/          pytest test suite (23 tests across 9 files)
 │
 ├── desktop/            Tauri + React desktop application (Windows/macOS/Linux)
 │   ├── src/            React UI (App.jsx, index.css)

@@ -30,4 +30,4 @@ dev = [
 ]
 
 [tool.setuptools]
-py-modules = ["audio", "db", "main", "notes", "transcribe", "utils"]
+py-modules = ["audio", "db", "embeddings", "graph", "links", "llm", "main", "notes", "transcribe", "utils"]

@@ -14,6 +14,7 @@ Usage:
     python scripts/download_models.py
 """
 
+import hashlib
 import os
 import sys
 import urllib.request
@@ -21,6 +22,8 @@ from pathlib import Path
 
 # Maximum number of models this script will download (bounded loop per Rule 2)
 MAX_MODELS = 10
+DEFAULT_DOWNLOAD_TIMEOUT = 60.0
+DOWNLOAD_CHUNK_SIZE = 65536
 
 
 def get_models_dir() -> Path:
@@ -32,22 +35,46 @@ def get_models_dir() -> Path:
         # Linux/macOS: ~/.local/share/noteweave/models
         base = Path.home() / ".local" / "share" / "noteweave" / "models"
 
-    assert isinstance(base, Path), "Models directory path must be a Path"
+    if not (isinstance(base, Path)):
+        raise ValueError('Models directory path must be a Path')
     base.mkdir(parents=True, exist_ok=True)
     return base
 
 
-def download_file(url: str, dest: Path) -> None:
-    """Downloads a file with a simple progress bar if not already present.
+def verify_sha256(path: Path, expected_sha256: str) -> bool:
+    """Return True if the file's SHA-256 digest matches expected_sha256."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(DOWNLOAD_CHUNK_SIZE):
+            digest.update(chunk)
+    return digest.hexdigest().lower() == expected_sha256.strip().lower()
+
+
+def download_file(
+    url: str,
+    dest: Path,
+    *,
+    expected_sha256: str | None = None,
+    timeout: float = DEFAULT_DOWNLOAD_TIMEOUT,
+) -> None:
+    """Downloads a file with timeout, progress bar, and optional SHA-256 verification.
 
     Args:
         url (str): Direct download URL for the model file.
         dest (Path): Destination path to write the downloaded file.
+        expected_sha256 (str | None): Optional hex SHA-256 digest to verify.
+        timeout (float): HTTP socket timeout in seconds.
     """
-    assert isinstance(url, str) and url.startswith("http"), "URL must be an HTTP string"
-    assert isinstance(dest, Path), "Destination must be a Path"
+    if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+        raise ValueError("URL must be an HTTP(S) string")
+    if not isinstance(dest, Path):
+        raise ValueError("Destination must be a Path")
+    if timeout <= 0:
+        raise ValueError("Timeout must be positive")
 
     if dest.exists():
+        if expected_sha256 and not verify_sha256(dest, expected_sha256):
+            raise ValueError(f"SHA-256 mismatch for existing file {dest.name}")
         size_mb = dest.stat().st_size / (1024 * 1024)
         print(f"  [skip] {dest.name} already present ({size_mb:.0f} MB)")
         return
@@ -55,19 +82,30 @@ def download_file(url: str, dest: Path) -> None:
     print(f"  [download] {dest.name}")
     print(f"             from {url}")
 
-    def _progress(block_count: int, block_size: int, total_size: int) -> None:
-        """Inner callback to print download progress."""
-        assert isinstance(block_count, int), "Block count must be an integer"
-        downloaded = block_count * block_size
-        if total_size > 0:
-            pct = min(downloaded / total_size * 100, 100)
-            bar = int(pct / 2)
-            print(f"\r  {'#' * bar}{'-' * (50 - bar)} {pct:5.1f}%", end="", flush=True)
-
+    digest = hashlib.sha256()
+    downloaded = 0
     try:
-        urllib.request.urlretrieve(url, dest, reporthook=_progress)
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            total_header = response.headers.get("Content-Length")
+            total_size = int(total_header) if total_header and total_header.isdigit() else 0
+            with dest.open("wb") as target:
+                while chunk := response.read(DOWNLOAD_CHUNK_SIZE):
+                    digest.update(chunk)
+                    target.write(chunk)
+                    downloaded += len(chunk)
+                    if total_size > 0:
+                        pct = min(downloaded / total_size * 100, 100)
+                        bar = int(pct / 2)
+                        print(f"\r  {'#' * bar}{'-' * (50 - bar)} {pct:5.1f}%", end="", flush=True)
         print()  # newline after progress bar
-        assert dest.exists(), "Downloaded file was not written to disk"
+        if not dest.exists():
+            raise ValueError("Downloaded file was not written to disk")
+        if expected_sha256 is not None:
+            actual = digest.hexdigest()
+            if actual.lower() != expected_sha256.strip().lower():
+                raise ValueError(
+                    f"SHA-256 mismatch for {dest.name}: expected {expected_sha256}, got {actual}"
+                )
         size_mb = dest.stat().st_size / (1024 * 1024)
         print(f"  [done]   {dest.name} ({size_mb:.0f} MB)")
     except Exception as exc:
@@ -101,11 +139,13 @@ def main() -> None:
         ),
     ]
 
-    assert len(models) <= MAX_MODELS, "Model list exceeds maximum download bound"
+    if not (len(models) <= MAX_MODELS):
+        raise ValueError('Model list exceeds maximum download bound')
 
     errors: list = []
     for i, (filename, url) in enumerate(models):
-        assert i < MAX_MODELS, "Loop exceeded bounded iteration count"
+        if not (i < MAX_MODELS):
+            raise ValueError('Loop exceeded bounded iteration count')
         dest = models_dir / filename
         print(f"[{i + 1}/{len(models)}] {filename}")
         try:

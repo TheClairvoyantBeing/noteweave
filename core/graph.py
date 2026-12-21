@@ -21,8 +21,10 @@ def cosine_similarity(v1: List[float], v2: List[float]) -> float:
     Returns:
         float: Cosine similarity score [0.0 - 1.0].
     """
-    assert isinstance(v1, (list, np.ndarray)), "Vector 1 must be a list or numpy array"
-    assert isinstance(v2, (list, np.ndarray)), "Vector 2 must be a list or numpy array"
+    if not (isinstance(v1, (list, np.ndarray))):
+        raise ValueError('Vector 1 must be a list or numpy array')
+    if not (isinstance(v2, (list, np.ndarray))):
+        raise ValueError('Vector 2 must be a list or numpy array')
 
     a = np.array(v1)
     b = np.array(v2)
@@ -37,8 +39,10 @@ def _fetch_active_nodes(
     tag: Optional[str] = None, since: Optional[int] = None
 ) -> Tuple[List[Dict[str, Any]], Set[str], List[Dict[str, Any]]]:
     """Helper to fetch and filter active nodes from SQLite."""
-    assert tag is None or isinstance(tag, str), "Tag filter must be a string"
-    assert since is None or isinstance(since, int), "Since filter must be an integer"
+    if not (tag is None or isinstance(tag, str)):
+        raise ValueError('Tag filter must be a string')
+    if not (since is None or isinstance(since, int)):
+        raise ValueError('Since filter must be an integer')
 
     query_parts = ["is_deleted = 0"]
     params: List[Any] = []
@@ -90,8 +94,10 @@ def _calculate_graph_edges(
     notes_list: List[Dict[str, Any]], active_ids: Set[str]
 ) -> List[Dict[str, Any]]:
     """Helper to calculate manual, tag, and embedding similarity edges."""
-    assert isinstance(notes_list, list), "Notes list must be a list"
-    assert isinstance(active_ids, set), "Active IDs must be a set"
+    if not (isinstance(notes_list, list)):
+        raise ValueError('Notes list must be a list')
+    if not (isinstance(active_ids, set)):
+        raise ValueError('Active IDs must be a set')
 
     edges = []
     seen_edges = set()
@@ -124,7 +130,8 @@ def _calculate_graph_edges(
 
     num_notes = len(notes_list)
     MAX_NOTES = 1000
-    assert num_notes < MAX_NOTES, "Exceeded maximum notes limit for graph computation"
+    if not (num_notes < MAX_NOTES):
+        raise ValueError('Exceeded maximum notes limit for graph computation')
 
     for i in range(num_notes):
         for j in range(i + 1, num_notes):
@@ -166,10 +173,13 @@ def generate_graph(
             {"nodes": [{"id", "title", "tags"}], "edges": [{"source", "target", "reason", "weight"}]}
     """
     nodes, active_ids, notes_list = _fetch_active_nodes(tag=tag, since=since)
-    assert isinstance(nodes, list), "Nodes output must be a list"
-    assert isinstance(active_ids, set), "Active IDs must be a set"
+    if not (isinstance(nodes, list)):
+        raise ValueError('Nodes output must be a list')
+    if not (isinstance(active_ids, set)):
+        raise ValueError('Active IDs must be a set')
 
     edges = _calculate_graph_edges(notes_list, active_ids)
-    assert isinstance(edges, list), "Edges output must be a list"
+    if not (isinstance(edges, list)):
+        raise ValueError('Edges output must be a list')
 
     return {"nodes": nodes, "edges": edges}

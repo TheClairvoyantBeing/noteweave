@@ -32,14 +32,17 @@ def create_note(
     Returns:
         dict: The created note object.
     """
-    assert isinstance(content, str), "Content parameter must be a string"
-    assert title is None or isinstance(title, str), "Title parameter must be a string"
+    if not (isinstance(content, str)):
+        raise ValueError('Content parameter must be a string')
+    if not (title is None or isinstance(title, str)):
+        raise ValueError('Title parameter must be a string')
 
     note_id = str(uuid.uuid4())
     now = int(time.time())
     tags_list = tags if tags is not None else []
     tags_json = json.dumps(tags_list)
-    assert isinstance(note_id, str), "Generated note ID must be a string"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Generated note ID must be a string')
 
     with get_db_connection() as conn:
         conn.execute(
@@ -86,8 +89,10 @@ def get_note(note_id: str) -> Optional[Dict[str, Any]]:
     Returns:
         dict, optional: The note object if found and not deleted, else None.
     """
-    assert isinstance(note_id, str), "Note ID must be a string"
-    assert len(note_id) > 0, "Note ID parameter cannot be empty"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID must be a string')
+    if not (len(note_id) > 0):
+        raise ValueError('Note ID parameter cannot be empty')
 
     with get_db_connection() as conn:
         row = conn.execute(
@@ -117,21 +122,25 @@ def _prepare_update_fields(
     existing: Dict[str, Any],
 ) -> Tuple[List[str], List[Any], bool, bool]:
     """Helper to collect updated fields and identify modifications."""
-    assert isinstance(existing, dict), "Existing note structure must be a dict"
+    if not (isinstance(existing, dict)):
+        raise ValueError('Existing note structure must be a dict')
 
     fields = []
     params = []
 
     if content is not None:
-        assert isinstance(content, str), "Updated content must be a string"
+        if not (isinstance(content, str)):
+            raise ValueError('Updated content must be a string')
         fields.append("content = ?")
         params.append(content)
     if title is not None:
-        assert isinstance(title, str), "Updated title must be a string"
+        if not (isinstance(title, str)):
+            raise ValueError('Updated title must be a string')
         fields.append("title = ?")
         params.append(title)
     if tags is not None:
-        assert isinstance(tags, list), "Updated tags must be a list"
+        if not (isinstance(tags, list)):
+            raise ValueError('Updated tags must be a list')
         fields.append("tags = ?")
         params.append(json.dumps(tags))
 
@@ -145,8 +154,10 @@ def _execute_update_in_db(
     note_id: str, fields: List[str], params: List[Any], now: int
 ) -> None:
     """Helper to execute SQL updates inside SQLite."""
-    assert isinstance(note_id, str), "Note ID must be a string"
-    assert len(fields) > 0, "No fields to update in database"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID must be a string')
+    if not (len(fields) > 0):
+        raise ValueError('No fields to update in database')
 
     fields.append("updated_at = ?")
     params.append(now)
@@ -177,7 +188,8 @@ def update_note(
     Returns:
         dict, optional: The updated note object, or None if the note was not found.
     """
-    assert isinstance(note_id, str), "Note ID parameter must be a string"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID parameter must be a string')
     existing = get_note(note_id)
     if existing is None:
         return None
@@ -222,7 +234,8 @@ def delete_note(note_id: str) -> bool:
     Returns:
         bool: True if successfully soft-deleted, False if note was not found.
     """
-    assert isinstance(note_id, str), "Note ID parameter must be a string"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID parameter must be a string')
     existing = get_note(note_id)
     if existing is None:
         return False
@@ -233,7 +246,8 @@ def delete_note(note_id: str) -> bool:
             (note_id,),
         )
         conn.commit()
-    assert get_note(note_id) is None, "Note must resolve to deleted on check"
+    if not (get_note(note_id) is None):
+        raise ValueError('Note must resolve to deleted on check')
     return True
 
 
@@ -254,8 +268,10 @@ def list_notes(
     Returns:
         tuple: (list of notes, total matching notes count).
     """
-    assert isinstance(limit, int), "Limit parameter must be an integer"
-    assert isinstance(offset, int), "Offset parameter must be an integer"
+    if not (isinstance(limit, int)):
+        raise ValueError('Limit parameter must be an integer')
+    if not (isinstance(offset, int)):
+        raise ValueError('Offset parameter must be an integer')
 
     where_clauses = ["is_deleted = 0"]
     params = []
@@ -288,7 +304,8 @@ def list_notes(
 
     notes = []
     MAX_ROWS = 1000
-    assert len(rows) < MAX_ROWS, "Exceeded query limit buffer threshold"
+    if not (len(rows) < MAX_ROWS):
+        raise ValueError('Exceeded query limit buffer threshold')
 
     for r in rows:
         notes.append(

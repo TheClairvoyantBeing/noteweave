@@ -1,10 +1,12 @@
 """FastAPI entrypoint and routing shell for the NoteWeave core service."""
 
 import argparse
+import logging
 import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import uvicorn
 from core.audio import AudioRecorder
@@ -16,8 +18,14 @@ from core.llm import LlamaRunner
 from core.notes import create_note, delete_note, get_note, list_notes, update_note
 from core.transcribe import AudioTranscriber
 from core.utils import get_app_data_dir, get_lockfile_path
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
+ALLOWED_AUDIO_EXTENSIONS = {".wav"}
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "tauri.localhost"})
+LOOPBACK_SCHEMES = frozenset({"http", "https", "tauri"})
 
 
 class LinkCreateRequest(BaseModel):
@@ -69,29 +77,34 @@ def find_free_port() -> int:
     Returns:
         int: Free port number.
     """
-    assert isinstance(socket.AF_INET, int), "Address family must be an integer"
+    if not (isinstance(socket.AF_INET, int)):
+        raise ValueError('Address family must be an integer')
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-        assert isinstance(port, int), "Port must be an integer"
-        assert 0 < port <= 65535, "Port must be a valid TCP port number"
+        if not (isinstance(port, int)):
+            raise ValueError('Port must be an integer')
+        if not (0 < port <= 65535):
+            raise ValueError('Port must be a valid TCP port number')
         return port
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manages the startup and shutdown lifecycle of the FastAPI application."""
-    assert app is not None, "App instance must not be null"
+    if not (app is not None):
+        raise ValueError('App instance must not be null')
     init_db()
     yield
     # Cleanup lockfile on shutdown if it exists
     lock_path = get_lockfile_path()
-    assert isinstance(lock_path, Path), "Lockfile path must be a Path"
+    if not (isinstance(lock_path, Path)):
+        raise ValueError('Lockfile path must be a Path')
     if lock_path.exists():
         try:
             lock_path.unlink()
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning("Failed to remove lockfile %s: %s", lock_path, exc)
 
 
 app = FastAPI(
@@ -99,6 +112,36 @@ app = FastAPI(
     description="Local service for audio recording, transcription, and notes database.",
     lifespan=lifespan,
 )
+
+
+def _is_allowed_loopback_origin(origin: str, expected_origin: str) -> bool:
+    """Return True when an Origin header matches this server or a local loopback origin."""
+    normalized = origin.rstrip("/")
+    if normalized == expected_origin.rstrip("/"):
+        return True
+    parsed = urlparse(normalized)
+    return parsed.scheme in LOOPBACK_SCHEMES and parsed.hostname in LOOPBACK_HOSTS
+
+
+@app.middleware("http")
+async def reject_cross_origin_mutations(request: Request, call_next):
+    """Reject cross-origin state-changing requests from non-loopback origins."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        expected_origin = str(request.base_url).rstrip("/")
+        if origin is not None and not _is_allowed_loopback_origin(origin, expected_origin):
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={
+                    "detail": {
+                        "error": {
+                            "code": "FORBIDDEN_ORIGIN",
+                            "message": "Cross-origin requests are not allowed.",
+                        }
+                    }
+                },
+            )
+    return await call_next(request)
 
 
 @app.get("/health")
@@ -118,10 +161,12 @@ def start_record() -> dict:
     Returns:
         dict: {"session_id": "uuid"}.
     """
-    assert recorder is not None, "Recorder instance must be available"
+    if not (recorder is not None):
+        raise ValueError('Recorder instance must be available')
     try:
         session_id = recorder.start_recording()
-        assert isinstance(session_id, str), "Session ID must be a string"
+        if not (isinstance(session_id, str)):
+            raise ValueError('Session ID must be a string')
         return {"session_id": session_id}
     except ValueError as e:
         raise HTTPException(
@@ -140,12 +185,15 @@ def stop_record(req: StopRecordRequest) -> dict:
     Returns:
         dict: {"audio_path": "audio/2026-07-09_....wav"}.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.session_id, str), "Session ID must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.session_id, str)):
+        raise ValueError('Session ID must be a string')
     try:
         output_dir = get_app_data_dir() / "audio"
         file_path = recorder.stop_recording(req.session_id, output_dir)
-        assert isinstance(file_path, Path), "File path output must be a Path object"
+        if not (isinstance(file_path, Path)):
+            raise ValueError('File path output must be a Path object')
         return {"audio_path": f"audio/{file_path.name}"}
     except ValueError as e:
         raise HTTPException(
@@ -164,15 +212,51 @@ def transcribe_audio(req: TranscribeRequest) -> dict:
     Returns:
         dict: {"text": "full transcript", "segments": [{"start": ..., "end": ..., "text": ...}]}.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.audio_path, str), "Audio path must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.audio_path, str)):
+        raise ValueError('Audio path must be a string')
     try:
-        path = Path(req.audio_path)
-        if not path.is_absolute():
-            path = get_app_data_dir() / path
-        assert isinstance(path, Path), "Path coercion failed"
+        raw_path = req.audio_path.strip()
+        if not raw_path or "\x00" in raw_path:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": {
+                        "code": "INVALID_AUDIO_PATH",
+                        "message": "Invalid audio path.",
+                    }
+                },
+            )
+        audio_dir = (get_app_data_dir() / "audio").resolve()
+        candidate = Path(raw_path)
+        if not candidate.is_absolute():
+            candidate = get_app_data_dir() / candidate
+        path = candidate.resolve()
+        if not path.is_relative_to(audio_dir):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": {
+                        "code": "INVALID_AUDIO_PATH",
+                        "message": "Audio path must reside within the application audio directory.",
+                    }
+                },
+            )
+        if path.suffix.lower() not in ALLOWED_AUDIO_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": {
+                        "code": "UNSUPPORTED_AUDIO_FORMAT",
+                        "message": "Only .wav audio files are supported.",
+                    }
+                },
+            )
 
         return transcriber.transcribe(path)
+    except HTTPException:
+        raise
     except FileNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -195,8 +279,10 @@ def create_new_note(req: NoteCreateRequest) -> dict:
     Returns:
         dict: The created note object.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.content, str), "Note content must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.content, str)):
+        raise ValueError('Note content must be a string')
     try:
         res = create_note(
             content=req.content,
@@ -204,7 +290,8 @@ def create_new_note(req: NoteCreateRequest) -> dict:
             tags=req.tags,
             audio_path=req.audio_path,
         )
-        assert isinstance(res, dict), "Created note output must be a dict"
+        if not (isinstance(res, dict)):
+            raise ValueError('Created note output must be a dict')
         return res
     except Exception as e:
         raise HTTPException(
@@ -225,11 +312,14 @@ def get_notes_list(
     Returns:
         dict: {"notes": [...], "total": N}.
     """
-    assert limit >= 0, "Pagination limit must be non-negative"
-    assert offset >= 0, "Pagination offset must be non-negative"
+    if not (limit >= 0):
+        raise ValueError('Pagination limit must be non-negative')
+    if not (offset >= 0):
+        raise ValueError('Pagination offset must be non-negative')
     try:
         notes, total = list_notes(query=query, tag=tag, limit=limit, offset=offset)
-        assert isinstance(notes, list), "Notes must be list type"
+        if not (isinstance(notes, list)):
+            raise ValueError('Notes must be list type')
         return {"notes": notes, "total": total}
     except Exception as e:
         raise HTTPException(
@@ -245,8 +335,10 @@ def get_note_by_id(note_id: str) -> dict:
     Returns:
         dict: The note object.
     """
-    assert isinstance(note_id, str), "Note ID must be a string"
-    assert len(note_id) > 0, "Note ID cannot be empty"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID must be a string')
+    if not (len(note_id) > 0):
+        raise ValueError('Note ID cannot be empty')
     note = get_note(note_id)
     if note is None:
         raise HTTPException(
@@ -268,8 +360,10 @@ def update_note_by_id(note_id: str, req: NoteUpdateRequest) -> dict:
     Returns:
         dict: The updated note object.
     """
-    assert isinstance(note_id, str), "Note ID must be a string"
-    assert req is not None, "Request body cannot be null"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID must be a string')
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
     note = update_note(note_id, content=req.content, title=req.title, tags=req.tags)
     if note is None:
         raise HTTPException(
@@ -291,8 +385,10 @@ def delete_note_by_id_endpoint(note_id: str) -> dict:
     Returns:
         dict: {"deleted": True}.
     """
-    assert isinstance(note_id, str), "Note ID must be a string"
-    assert len(note_id) > 0, "Note ID cannot be empty"
+    if not (isinstance(note_id, str)):
+        raise ValueError('Note ID must be a string')
+    if not (len(note_id) > 0):
+        raise ValueError('Note ID cannot be empty')
     success = delete_note(note_id)
     if not success:
         raise HTTPException(
@@ -317,20 +413,22 @@ def create_note_from_recording(req: NotesFromRecordingRequest) -> dict:
     Returns:
         dict: The created note object.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.session_id, str), "Session ID must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.session_id, str)):
+        raise ValueError('Session ID must be a string')
     try:
         # 1. Stop recording
         output_dir = get_app_data_dir() / "audio"
         file_path = recorder.stop_recording(req.session_id, output_dir)
-        assert isinstance(
-            file_path, Path
-        ), "Recording file output must be a Path object"
+        if not (isinstance(file_path, Path)):
+            raise ValueError('Recording file output must be a Path object')
         rel_audio_path = f"audio/{file_path.name}"
 
         # 2. Transcribe
         transcription = transcriber.transcribe(file_path)
-        assert isinstance(transcription, dict), "Transcription output must be a dict"
+        if not (isinstance(transcription, dict)):
+            raise ValueError('Transcription output must be a dict')
         text = transcription["text"]
 
         # 3. Create note
@@ -367,14 +465,18 @@ def _retrieve_rag_context(question: str) -> tuple[str, list[str]]:
     Returns:
         tuple[str, list[str]]: Bounded context text and list of source note IDs.
     """
-    assert isinstance(question, str), "Question must be a string"
-    assert len(question) > 0, "Question cannot be empty"
+    if not (isinstance(question, str)):
+        raise ValueError('Question must be a string')
+    if not (len(question) > 0):
+        raise ValueError('Question cannot be empty')
 
     query_embedding = embedding_manager.get_embedding(question)
-    assert isinstance(query_embedding, list), "Embedding output must be a list"
+    if not (isinstance(query_embedding, list)):
+        raise ValueError('Embedding output must be a list')
 
     matches = vector_store.query_similar_notes(query_embedding, limit=5)
-    assert isinstance(matches, list), "Matches must be a list"
+    if not (isinstance(matches, list)):
+        raise ValueError('Matches must be a list')
 
     THRESHOLD = 0.72
     filtered_matches = [m for m in matches if (1.0 - m["distance"]) >= THRESHOLD]
@@ -404,8 +506,10 @@ def _generate_rag_answer(question: str, context: str) -> str:
     Returns:
         str: Generated chat answer.
     """
-    assert isinstance(question, str), "Question must be a string"
-    assert isinstance(context, str), "Context must be a string"
+    if not (isinstance(question, str)):
+        raise ValueError('Question must be a string')
+    if not (isinstance(context, str)):
+        raise ValueError('Context must be a string')
 
     messages = [
         {
@@ -424,7 +528,8 @@ def _generate_rag_answer(question: str, context: str) -> str:
     ]
 
     answer = llm_runner.generate_chat_response(messages)
-    assert isinstance(answer, str), "Inference answer must be a string"
+    if not (isinstance(answer, str)):
+        raise ValueError('Inference answer must be a string')
     return answer
 
 
@@ -438,8 +543,10 @@ def query_rag_pipeline(req: QueryRequest) -> dict:
     Returns:
         dict: RAG query response answer and references.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.question, str), "Question parameter must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.question, str)):
+        raise ValueError('Question parameter must be a string')
 
     try:
         context_text, source_note_ids = _retrieve_rag_context(req.question)
@@ -494,11 +601,14 @@ def get_graph_endpoint(tag: Optional[str] = None, since: Optional[int] = None) -
     Returns:
         dict: Cytoscape formatted dynamic knowledge graph structure.
     """
-    assert tag is None or isinstance(tag, str), "Tag parameter must be a string"
-    assert since is None or isinstance(since, int), "Since parameter must be an integer"
+    if not (tag is None or isinstance(tag, str)):
+        raise ValueError('Tag parameter must be a string')
+    if not (since is None or isinstance(since, int)):
+        raise ValueError('Since parameter must be an integer')
     try:
         res = generate_graph(tag=tag, since=since)
-        assert isinstance(res, dict), "Graph output must be a dict"
+        if not (isinstance(res, dict)):
+            raise ValueError('Graph output must be a dict')
         return res
     except Exception as e:
         raise HTTPException(
@@ -517,12 +627,16 @@ def create_link_endpoint(req: LinkCreateRequest) -> dict:
     Returns:
         dict: The created link details.
     """
-    assert req is not None, "Request body cannot be null"
-    assert isinstance(req.source_id, str), "Source ID must be a string"
-    assert isinstance(req.target_id, str), "Target ID must be a string"
+    if not (req is not None):
+        raise ValueError('Request body cannot be null')
+    if not (isinstance(req.source_id, str)):
+        raise ValueError('Source ID must be a string')
+    if not (isinstance(req.target_id, str)):
+        raise ValueError('Target ID must be a string')
     try:
         res = create_link(req.source_id, req.target_id, req.reason)
-        assert isinstance(res, dict), "Created link must be a dict"
+        if not (isinstance(res, dict)):
+            raise ValueError('Created link must be a dict')
         return res
     except ValueError as e:
         raise HTTPException(
@@ -546,8 +660,10 @@ def delete_link_endpoint(link_id: str) -> dict:
     Returns:
         dict: {"deleted": True}.
     """
-    assert isinstance(link_id, str), "Link ID must be a string"
-    assert len(link_id) > 0, "Link ID parameter cannot be empty"
+    if not (isinstance(link_id, str)):
+        raise ValueError('Link ID must be a string')
+    if not (len(link_id) > 0):
+        raise ValueError('Link ID parameter cannot be empty')
     success = delete_link(link_id)
     if not success:
         raise HTTPException(
