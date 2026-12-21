@@ -1,11 +1,12 @@
 """Unit tests for the dynamic graph generation module."""
 
 import os
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from core.db import init_db
 from core.graph import generate_graph
 from core.links import create_link

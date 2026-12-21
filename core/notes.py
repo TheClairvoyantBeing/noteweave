@@ -3,7 +3,7 @@
 import json
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from core.db import get_db_connection
 from core.embeddings import EmbeddingManager, VectorStore
@@ -16,10 +16,10 @@ vector_store = VectorStore()
 def create_note(
     content: str,
     title: str = "",
-    tags: Optional[List[str]] = None,
-    audio_path: Optional[str] = None,
-    transcript_raw: Optional[str] = None,
-) -> Dict[str, Any]:
+    tags: list[str] | None = None,
+    audio_path: str | None = None,
+    transcript_raw: str | None = None,
+) -> dict[str, Any]:
     """Creates a new note in the database.
 
     Args:
@@ -80,7 +80,7 @@ def create_note(
     }
 
 
-def get_note(note_id: str) -> Optional[Dict[str, Any]]:
+def get_note(note_id: str) -> dict[str, Any] | None:
     """Retrieves a note from the database by its ID.
 
     Args:
@@ -116,11 +116,11 @@ def get_note(note_id: str) -> Optional[Dict[str, Any]]:
 
 
 def _prepare_update_fields(
-    content: Optional[str],
-    title: Optional[str],
-    tags: Optional[List[str]],
-    existing: Dict[str, Any],
-) -> Tuple[List[str], List[Any], bool, bool]:
+    content: str | None,
+    title: str | None,
+    tags: list[str] | None,
+    existing: dict[str, Any],
+) -> tuple[list[str], list[Any], bool, bool]:
     """Helper to collect updated fields and identify modifications."""
     if not (isinstance(existing, dict)):
         raise ValueError('Existing note structure must be a dict')
@@ -151,7 +151,7 @@ def _prepare_update_fields(
 
 
 def _execute_update_in_db(
-    note_id: str, fields: List[str], params: List[Any], now: int
+    note_id: str, fields: list[str], params: list[Any], now: int
 ) -> None:
     """Helper to execute SQL updates inside SQLite."""
     if not (isinstance(note_id, str)):
@@ -173,10 +173,10 @@ def _execute_update_in_db(
 
 def update_note(
     note_id: str,
-    content: Optional[str] = None,
-    title: Optional[str] = None,
-    tags: Optional[List[str]] = None,
-) -> Optional[Dict[str, Any]]:
+    content: str | None = None,
+    title: str | None = None,
+    tags: list[str] | None = None,
+) -> dict[str, Any] | None:
     """Updates selected fields of a note.
 
     Args:
@@ -246,17 +246,17 @@ def delete_note(note_id: str) -> bool:
             (note_id,),
         )
         conn.commit()
-    if not (get_note(note_id) is None):
+    if get_note(note_id) is not None:
         raise ValueError('Note must resolve to deleted on check')
     return True
 
 
 def list_notes(
-    query: Optional[str] = None,
-    tag: Optional[str] = None,
+    query: str | None = None,
+    tag: str | None = None,
     limit: int = 20,
     offset: int = 0,
-) -> Tuple[List[Dict[str, Any]], int]:
+) -> tuple[list[dict[str, Any]], int]:
     """Lists notes matching search query and tag filters, with pagination.
 
     Args:

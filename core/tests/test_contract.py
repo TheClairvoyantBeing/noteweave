@@ -9,12 +9,13 @@ import os
 import socket
 import threading
 import time
-from typing import Generator
+from collections.abc import Generator
 from unittest.mock import patch
 
 import pytest
 import requests
 import uvicorn
+
 from core.db import init_db
 
 

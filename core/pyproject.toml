@@ -31,3 +31,11 @@ dev = [
 
 [tool.setuptools]
 py-modules = ["audio", "db", "embeddings", "graph", "links", "llm", "main", "notes", "transcribe", "utils"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

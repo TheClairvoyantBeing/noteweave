@@ -1,9 +1,10 @@
 """Dynamic knowledge graph generation module for notes and link relationships."""
 
 import json
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 import numpy as np
+
 from core.db import get_db_connection
 from core.embeddings import VectorStore
 
@@ -11,7 +12,7 @@ from core.embeddings import VectorStore
 EMBEDDING_EDGE_THRESHOLD = 0.70
 
 
-def cosine_similarity(v1: List[float], v2: List[float]) -> float:
+def cosine_similarity(v1: list[float], v2: list[float]) -> float:
     """Calculates cosine similarity between two 384-dimensional dense vectors.
 
     Args:
@@ -36,8 +37,8 @@ def cosine_similarity(v1: List[float], v2: List[float]) -> float:
 
 
 def _fetch_active_nodes(
-    tag: Optional[str] = None, since: Optional[int] = None
-) -> Tuple[List[Dict[str, Any]], Set[str], List[Dict[str, Any]]]:
+    tag: str | None = None, since: int | None = None
+) -> tuple[list[dict[str, Any]], set[str], list[dict[str, Any]]]:
     """Helper to fetch and filter active nodes from SQLite."""
     if not (tag is None or isinstance(tag, str)):
         raise ValueError('Tag filter must be a string')
@@ -45,7 +46,7 @@ def _fetch_active_nodes(
         raise ValueError('Since filter must be an integer')
 
     query_parts = ["is_deleted = 0"]
-    params: List[Any] = []
+    params: list[Any] = []
 
     if since is not None:
         query_parts.append("created_at >= ?")
@@ -91,8 +92,8 @@ def _fetch_active_nodes(
 
 
 def _calculate_graph_edges(
-    notes_list: List[Dict[str, Any]], active_ids: Set[str]
-) -> List[Dict[str, Any]]:
+    notes_list: list[dict[str, Any]], active_ids: set[str]
+) -> list[dict[str, Any]]:
     """Helper to calculate manual, tag, and embedding similarity edges."""
     if not (isinstance(notes_list, list)):
         raise ValueError('Notes list must be a list')
@@ -157,8 +158,8 @@ def _calculate_graph_edges(
 
 
 def generate_graph(
-    tag: Optional[str] = None, since: Optional[int] = None
-) -> Dict[str, Any]:
+    tag: str | None = None, since: int | None = None
+) -> dict[str, Any]:
     """Generates the dynamic nodes and edges JSON representing the knowledge graph.
 
     Nodes represent active (non-deleted) notes.

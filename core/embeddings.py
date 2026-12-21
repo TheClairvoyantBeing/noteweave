@@ -3,11 +3,12 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import chromadb
-from core.utils import get_app_data_dir
 from sentence_transformers import SentenceTransformer
+
+from core.utils import get_app_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ class EmbeddingManager:
                 raise ValueError('SentenceTransformer initialization failed')
         return self._model
 
-    def get_embedding(self, text: str) -> List[float]:
+    def get_embedding(self, text: str) -> list[float]:
         """Generates a 384-dimensional dense vector embedding for the target text.
 
         Args:
@@ -86,7 +87,7 @@ class VectorStore:
         self._client = None
         self._collection = None
 
-    def _get_client_and_collection(self) -> Tuple[chromadb.PersistentClient, Any]:
+    def _get_client_and_collection(self) -> tuple[chromadb.PersistentClient, Any]:
         """Lazily creates and returns the Chroma client and targets the notes collection.
 
         Returns:
@@ -112,10 +113,10 @@ class VectorStore:
     def upsert_note_vector(
         self,
         note_id: str,
-        embedding: List[float],
+        embedding: list[float],
         text: str,
         created_at: int,
-        tags: List[str],
+        tags: list[str],
     ) -> None:
         """Adds or updates a note's text embedding and metadata in Chroma.
 
@@ -141,7 +142,7 @@ class VectorStore:
             documents=[text],
         )
 
-    def update_note_metadata(self, note_id: str, tags: List[str]) -> None:
+    def update_note_metadata(self, note_id: str, tags: list[str]) -> None:
         """Updates only the metadata (tags) of an existing note vector.
 
         Args:
@@ -180,7 +181,7 @@ class VectorStore:
         except Exception as exc:
             logger.warning("ChromaDB delete failed for %s: %s", note_id, exc)
 
-    def get_all_embeddings(self) -> Dict[str, List[float]]:
+    def get_all_embeddings(self) -> dict[str, list[float]]:
         """Retrieves all note embeddings currently indexed in ChromaDB.
 
         Returns:
@@ -211,8 +212,8 @@ class VectorStore:
         return {}
 
     def query_similar_notes(
-        self, query_embedding: List[float], limit: int = 5
-    ) -> List[Dict[str, Any]]:
+        self, query_embedding: list[float], limit: int = 5
+    ) -> list[dict[str, Any]]:
         """Queries Chroma for top-k similar notes.
 
         Args:

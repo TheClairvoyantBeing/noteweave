@@ -5,10 +5,13 @@ import logging
 import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlparse
 
 import uvicorn
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
 from core.audio import AudioRecorder
 from core.db import init_db
 from core.embeddings import EmbeddingManager, VectorStore
@@ -18,9 +21,6 @@ from core.llm import LlamaRunner
 from core.notes import create_note, delete_note, get_note, list_notes, update_note
 from core.transcribe import AudioTranscriber
 from core.utils import get_app_data_dir, get_lockfile_path
-from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 ALLOWED_AUDIO_EXTENSIONS = {".wav"}
@@ -172,7 +172,7 @@ def start_record() -> dict:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error": {"code": "BAD_REQUEST", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.post("/record/stop", status_code=status.HTTP_200_OK)
@@ -199,7 +199,7 @@ def stop_record(req: StopRecordRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.post("/transcribe", status_code=status.HTTP_200_OK)
@@ -261,12 +261,12 @@ def transcribe_audio(req: TranscribeRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
-        )
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.post("/notes", status_code=status.HTTP_201_CREATED)
@@ -297,7 +297,7 @@ def create_new_note(req: NoteCreateRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.get("/notes", status_code=status.HTTP_200_OK)
@@ -325,7 +325,7 @@ def get_notes_list(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.get("/notes/{note_id}", status_code=status.HTTP_200_OK)
@@ -443,17 +443,17 @@ def create_note_from_recording(req: NotesFromRecordingRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
-        )
+        ) from e
     except FileNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": str(e)}},
-        )
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 def _retrieve_rag_context(question: str) -> tuple[str, list[str]]:
@@ -582,16 +582,16 @@ def query_rag_pipeline(req: QueryRequest) -> dict:
                     "message": str(e),
                 }
             },
-        )
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.get("/graph", status_code=status.HTTP_200_OK)
-def get_graph_endpoint(tag: Optional[str] = None, since: Optional[int] = None) -> dict:
+def get_graph_endpoint(tag: str | None = None, since: int | None = None) -> dict:
     """Returns the dynamic knowledge graph matching optional filters.
 
     Args:
@@ -614,7 +614,7 @@ def get_graph_endpoint(tag: Optional[str] = None, since: Optional[int] = None) -
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.post("/links", status_code=status.HTTP_201_CREATED)
@@ -642,12 +642,12 @@ def create_link_endpoint(req: LinkCreateRequest) -> dict:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error": {"code": "BAD_REQUEST", "message": str(e)}},
-        )
+        ) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"error": {"code": "INTERNAL_ERROR", "message": str(e)}},
-        )
+        ) from e
 
 
 @app.delete("/links/{link_id}", status_code=status.HTTP_200_OK)

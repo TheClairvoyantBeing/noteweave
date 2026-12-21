@@ -3,10 +3,10 @@
 import logging
 import os
 from pathlib import Path
-from typing import Dict, List
+
+from llama_cpp import Llama
 
 from core.utils import download_file_verified, get_app_data_dir
-from llama_cpp import Llama
 
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL_TIMEOUT_SECONDS = 60.0
@@ -69,7 +69,7 @@ class LlamaRunner:
                 raise ValueError('Model initialization failed')
         return self._llm
 
-    def generate_chat_response(self, messages: List[Dict[str, str]]) -> str:
+    def generate_chat_response(self, messages: list[dict[str, str]]) -> str:
         """Generates a text completion from messages utilizing the local LLM.
 
         Args:
@@ -89,6 +89,6 @@ class LlamaRunner:
             max_tokens=512,
             temperature=0.1,  # Grounded, deterministic output
         )
-        if not ('choices' in response):
+        if 'choices' not in response:
             raise ValueError("Inference response must contain 'choices'")
         return response["choices"][0]["message"]["content"].strip()

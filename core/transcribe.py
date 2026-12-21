@@ -1,10 +1,10 @@
 """Transcription module wrapping faster-whisper to transcribe WAV files on CPU."""
 
 from pathlib import Path
-from typing import Union
+
+from faster_whisper import WhisperModel
 
 from core.utils import get_app_data_dir
-from faster_whisper import WhisperModel
 
 
 class AudioTranscriber:
@@ -18,7 +18,7 @@ class AudioTranscriber:
         """
         if not (isinstance(model_size, str)):
             raise ValueError('Model size must be a string')
-        if not (model_size in ('tiny', 'base', 'small', 'medium', 'large')):
+        if model_size not in ('tiny', 'base', 'small', 'medium', 'large'):
             raise ValueError('Unsupported model size')
         self.model_size = model_size
         self._model = None
@@ -45,7 +45,7 @@ class AudioTranscriber:
                 raise ValueError('Failed to load WhisperModel')
         return self._model
 
-    def transcribe(self, audio_path: Union[str, Path]) -> dict:
+    def transcribe(self, audio_path: str | Path) -> dict:
         """Transcribes the target audio file.
 
         Args:

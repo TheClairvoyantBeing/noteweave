@@ -1,14 +1,15 @@
 """Tests for the main entrypoint and health routes."""
 
 import os
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
+
 from core.db import init_db
 from core.main import app
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

@@ -7,9 +7,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
+
 from core.main import app
 from core.utils import download_file_verified
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

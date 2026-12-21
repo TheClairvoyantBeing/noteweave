@@ -1,10 +1,11 @@
 """Unit tests for the notes CRUD database operations."""
 
 import os
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 
 import pytest
+
 from core.db import init_db
 from core.notes import create_note, delete_note, get_note, list_notes, update_note
 

@@ -69,7 +69,7 @@ class AudioRecorder:
             if not (self.stream is not None):
                 raise ValueError('Sounddevice stream instantiation failed')
             self.stream.start()
-            if not (self.recording is True):
+            if self.recording is not True:
                 raise ValueError('Recorder should be in recording state')
             return self.session_id
 
@@ -102,9 +102,9 @@ class AudioRecorder:
             self.stream.close()
             self.stream = None
 
-            if not (self.recording is False):
+            if self.recording is not False:
                 raise ValueError('Recorder state should be stopped')
-            if not (self.stream is None):
+            if self.stream is not None:
                 raise ValueError('Recorder stream should be uninstantiated')
 
             if not self.audio_data:

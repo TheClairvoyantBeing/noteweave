@@ -2,7 +2,7 @@
 
 import time
 import uuid
-from typing import Any, Dict, List
+from typing import Any
 
 from core.db import get_db_connection
 
@@ -39,7 +39,7 @@ def link_exists(source_id: str, target_id: str) -> bool:
 
 def create_link(
     source_id: str, target_id: str, reason: str = "manual", weight: float = 1.0
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Creates a new link connection between two notes in the database.
 
     Args:
@@ -113,7 +113,7 @@ def delete_link(link_id: str) -> bool:
         return res
 
 
-def get_manual_links() -> List[Dict[str, Any]]:
+def get_manual_links() -> list[dict[str, Any]]:
     """Retrieves all manual links where both endpoints are active (non-deleted) notes.
 
     Returns:

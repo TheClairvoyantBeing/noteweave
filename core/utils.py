@@ -16,7 +16,7 @@ def get_app_data_dir() -> Path:
     Returns:
         Path: Path to the NoteWeave application data directory.
     """
-    if not (sys.platform in ('win32', 'linux', 'darwin')):
+    if sys.platform not in ('win32', 'linux', 'darwin'):
         raise ValueError('Unsupported OS platform')
     if sys.platform == "win32":
         base = os.environ.get("APPDATA")

@@ -1,15 +1,16 @@
 """RAG Golden-Set integration tests verifying grounding QA behaviors."""
 
 import os
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
+
 from core.db import init_db
 from core.main import app
 from core.notes import create_note
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
