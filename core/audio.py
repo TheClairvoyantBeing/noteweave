@@ -1,14 +1,25 @@
 """Audio recording module using sounddevice to capture mic input locally."""
 
+import logging
 import threading
 import time
+import types
 import uuid
 import wave
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import sounddevice as sd
+
+logger = logging.getLogger(__name__)
+sd: Any
+try:
+    import sounddevice as _sd
+
+    sd = _sd
+except Exception as exc:
+    logger.warning("sounddevice unavailable (headless/no audio device): %s", exc)
+    sd = types.SimpleNamespace(InputStream=None, CallbackFlags=Any)
 
 
 class AudioRecorder:
@@ -32,7 +43,7 @@ class AudioRecorder:
         self.lock = threading.Lock()
 
     def _callback(
-        self, indata: np.ndarray, frames: int, time_info: dict, status: sd.CallbackFlags
+        self, indata: np.ndarray, frames: int, time_info: dict, status: Any
     ) -> None:
         """Internal callback for sounddevice InputStream to collect audio buffers."""
         if not (isinstance(indata, np.ndarray)):
@@ -60,6 +71,8 @@ class AudioRecorder:
             self.audio_data = []
             self.session_id = str(uuid.uuid4())
 
+            if sd.InputStream is None:
+                raise RuntimeError("Audio recording unavailable: sounddevice/PortAudio not initialized")
             # Configure mono 16kHz stream (standard input format for Whisper)
             self.stream = sd.InputStream(
                 samplerate=self.sample_rate,
