@@ -45,7 +45,7 @@ jobs:
         run: uv run mypy --explicit-package-bases core --ignore-missing-imports
 
       - name: Run pytest 9.2.0
-        run: uv run pytest core/tests -q
+        run: uv run python -m pytest core/tests -q
 
   frontend:
     runs-on: ubuntu-latest
