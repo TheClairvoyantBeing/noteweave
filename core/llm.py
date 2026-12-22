@@ -3,6 +3,7 @@
 import logging
 import os
 from pathlib import Path
+from typing import Any, cast
 
 from llama_cpp import Llama
 
@@ -26,9 +27,9 @@ class LlamaRunner:
         if not (model_filename.endswith('.gguf')):
             raise ValueError('Model must be a .gguf file')
         self.model_filename = model_filename
-        self._llm = None
+        self._llm: Any = None
 
-    def _get_llm(self) -> Llama:
+    def _get_llm(self) -> Any:
         """Lazily loads the llama-cpp-python runner model instance.
 
         Returns:
@@ -88,11 +89,17 @@ class LlamaRunner:
         if not (len(messages) > 0):
             raise ValueError('Messages list cannot be empty')
         llm = self._get_llm()
-        response = llm.create_chat_completion(
-            messages=messages,
-            max_tokens=512,
-            temperature=0.1,  # Grounded, deterministic output
+        response = cast(
+            dict[str, Any],
+            llm.create_chat_completion(
+                messages=cast(Any, messages),
+                max_tokens=512,
+                temperature=0.1,  # Grounded, deterministic output
+            ),
         )
-        if 'choices' not in response:
+        if "choices" not in response:
             raise ValueError("Inference response must contain 'choices'")
-        return response["choices"][0]["message"]["content"].strip()
+        content = response["choices"][0]["message"].get("content")
+        if not isinstance(content, str):
+            raise ValueError("Inference response message content must be a string")
+        return content.strip()

@@ -27,9 +27,9 @@ class EmbeddingManager:
         if not (len(model_name) > 0):
             raise ValueError('Model name cannot be empty')
         self.model_name = model_name
-        self._model = None
+        self._model: Any = None
 
-    def _get_model(self) -> SentenceTransformer:
+    def _get_model(self) -> Any:
         """Lazily loads and returns the SentenceTransformer model instance.
 
         Returns:
@@ -84,10 +84,10 @@ class VectorStore:
         if not (len(collection_name) > 0):
             raise ValueError('Collection name cannot be empty')
         self.collection_name = collection_name
-        self._client = None
-        self._collection = None
+        self._client: Any = None
+        self._collection: Any = None
 
-    def _get_client_and_collection(self) -> tuple[chromadb.PersistentClient, Any]:
+    def _get_client_and_collection(self) -> tuple[Any, Any]:
         """Lazily creates and returns the Chroma client and targets the notes collection.
 
         Returns:
