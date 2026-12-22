@@ -44,7 +44,11 @@ class LlamaRunner:
                     "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
                     "qwen2.5-3b-instruct-q4_k_m.gguf"
                 )
-                expected_sha256 = os.environ.get("NOTEWEAVE_LLM_SHA256") or None
+                expected_sha256 = os.environ.get("NOTEWEAVE_LLM_SHA256", "").strip()
+                if not expected_sha256:
+                    raise FileNotFoundError(
+                        "Model file not found and NOTEWEAVE_LLM_SHA256 is required to verify automatic download."
+                    )
                 try:
                     download_file_verified(
                         url,

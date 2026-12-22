@@ -5,6 +5,7 @@ import time
 import uuid
 import wave
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import sounddevice as sd
@@ -25,9 +26,9 @@ class AudioRecorder:
             raise ValueError('Sample rate must be positive')
         self.sample_rate = sample_rate
         self.recording = False
-        self.audio_data = []
-        self.stream = None
-        self.session_id = None
+        self.audio_data: list[np.ndarray] = []
+        self.stream: Any = None
+        self.session_id: str | None = None
         self.lock = threading.Lock()
 
     def _callback(

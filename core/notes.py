@@ -13,6 +13,20 @@ embedding_manager = EmbeddingManager()
 vector_store = VectorStore()
 
 
+def _embed_new_note(note_id: str, content: str, created_at: int, tags_list: list[str]) -> None:
+    try:
+        embedding = embedding_manager.get_embedding(content)
+        vector_store.upsert_note_vector(
+            note_id=note_id,
+            embedding=embedding,
+            text=content,
+            created_at=created_at,
+            tags=tags_list,
+        )
+    except Exception as e:
+        print(f"Warning: Failed to auto-embed note {note_id}: {e}", flush=True)
+
+
 def create_note(
     content: str,
     title: str = "",
@@ -20,29 +34,16 @@ def create_note(
     audio_path: str | None = None,
     transcript_raw: str | None = None,
 ) -> dict[str, Any]:
-    """Creates a new note in the database.
-
-    Args:
-        content (str): The markdown text content of the note.
-        title (str): The title of the note. Defaults to "".
-        tags (List[str], optional): List of tags associated with the note.
-        audio_path (str, optional): Relative path to source recording file.
-        transcript_raw (str, optional): Raw unedited output from Whisper.
-
-    Returns:
-        dict: The created note object.
-    """
-    if not (isinstance(content, str)):
-        raise ValueError('Content parameter must be a string')
-    if not (title is None or isinstance(title, str)):
-        raise ValueError('Title parameter must be a string')
+    """Creates a new note in the database."""
+    if not isinstance(content, str):
+        raise ValueError("Content parameter must be a string")
+    if title is not None and not isinstance(title, str):
+        raise ValueError("Title parameter must be a string")
 
     note_id = str(uuid.uuid4())
     now = int(time.time())
     tags_list = tags if tags is not None else []
     tags_json = json.dumps(tags_list)
-    if not (isinstance(note_id, str)):
-        raise ValueError('Generated note ID must be a string')
 
     with get_db_connection() as conn:
         conn.execute(
@@ -54,18 +55,7 @@ def create_note(
         )
         conn.commit()
 
-    # Auto-embed in vector store (handled resiliently to prevent breaking creation)
-    try:
-        embedding = embedding_manager.get_embedding(content)
-        vector_store.upsert_note_vector(
-            note_id=note_id,
-            embedding=embedding,
-            text=content,
-            created_at=now,
-            tags=tags_list,
-        )
-    except Exception as e:
-        print(f"Warning: Failed to auto-embed note {note_id}: {e}", flush=True)
+    _embed_new_note(note_id, content, now, tags_list)
 
     return {
         "id": note_id,
@@ -217,7 +207,7 @@ def update_note(
                 created_at=existing["created_at"],
                 tags=new_tags,
             )
-        elif tags_changed:
+        elif tags_changed and tags is not None:
             vector_store.update_note_metadata(note_id, tags)
     except Exception as e:
         print(f"Warning: Failed to update vector for note {note_id}: {e}", flush=True)
@@ -251,75 +241,57 @@ def delete_note(note_id: str) -> bool:
     return True
 
 
+def _build_notes_where(query: str | None, tag: str | None) -> tuple[str, list[Any]]:
+    where_clauses = ["is_deleted = 0"]
+    params: list[Any] = []
+    if query:
+        where_clauses.append("(title LIKE ? OR content LIKE ?)")
+        search_pattern = f"%{query}%"
+        params.extend([search_pattern, search_pattern])
+    if tag:
+        where_clauses.append("tags LIKE ?")
+        params.append(f'%"{tag}"%')
+    return " AND ".join(where_clauses), params
+
+
+def _row_to_note(row: Any) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "content": row["content"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "tags": json.loads(row["tags"]),
+        "audio_path": row["audio_path"],
+        "transcript_raw": row["transcript_raw"],
+        "is_deleted": row["is_deleted"],
+    }
+
+
 def list_notes(
     query: str | None = None,
     tag: str | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Lists notes matching search query and tag filters, with pagination.
+    """Lists notes matching search query and tag filters, with pagination."""
+    if not isinstance(limit, int) or not isinstance(offset, int):
+        raise ValueError("Limit and offset parameters must be integers")
 
-    Args:
-        query (str, optional): Substring search to match against title or content.
-        tag (str, optional): Specific tag note must have.
-        limit (int): Maximum number of notes to return. Defaults to 20.
-        offset (int): Pagination offset. Defaults to 0.
-
-    Returns:
-        tuple: (list of notes, total matching notes count).
-    """
-    if not (isinstance(limit, int)):
-        raise ValueError('Limit parameter must be an integer')
-    if not (isinstance(offset, int)):
-        raise ValueError('Offset parameter must be an integer')
-
-    where_clauses = ["is_deleted = 0"]
-    params = []
-
-    if query:
-        where_clauses.append("(title LIKE ? OR content LIKE ?)")
-        search_pattern = f"%{query}%"
-        params.extend([search_pattern, search_pattern])
-
-    if tag:
-        where_clauses.append("tags LIKE ?")
-        tag_pattern = f'%"{tag}"%'
-        params.append(tag_pattern)
-
-    where_sql = " AND ".join(where_clauses)
-
+    where_sql, params = _build_notes_where(query, tag)
     with get_db_connection() as conn:
         count_row = conn.execute(
             f"SELECT COUNT(*) as total FROM notes WHERE {where_sql};", tuple(params)
         ).fetchone()
         total = count_row["total"]
-
         select_sql = f"""
-            SELECT * FROM notes 
-            WHERE {where_sql} 
-            ORDER BY created_at DESC 
+            SELECT * FROM notes
+            WHERE {where_sql}
+            ORDER BY created_at DESC
             LIMIT ? OFFSET ?;
         """
         rows = conn.execute(select_sql, tuple(params + [limit, offset])).fetchall()
 
-    notes = []
-    MAX_ROWS = 1000
-    if not (len(rows) < MAX_ROWS):
-        raise ValueError('Exceeded query limit buffer threshold')
-
-    for r in rows:
-        notes.append(
-            {
-                "id": r["id"],
-                "title": r["title"],
-                "content": r["content"],
-                "created_at": r["created_at"],
-                "updated_at": r["updated_at"],
-                "tags": json.loads(r["tags"]),
-                "audio_path": r["audio_path"],
-                "transcript_raw": r["transcript_raw"],
-                "is_deleted": r["is_deleted"],
-            }
-        )
-
-    return notes, total
+    if len(rows) >= 1000:
+        raise ValueError("Exceeded query limit buffer threshold")
+    return [_row_to_note(r) for r in rows], total

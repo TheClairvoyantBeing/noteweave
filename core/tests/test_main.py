@@ -3,7 +3,7 @@
 import os
 from collections.abc import Generator
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,7 +55,7 @@ def test_health() -> None:
 
 
 @patch("core.main.recorder")
-def test_record_flow(mock_recorder: patch) -> None:
+def test_record_flow(mock_recorder: MagicMock) -> None:
     """Verifies standard start and stop recording API endpoints."""
     # 1. Test start recording endpoint
     mock_recorder.start_recording.return_value = "mocked-session-id"
@@ -73,7 +73,7 @@ def test_record_flow(mock_recorder: patch) -> None:
 
 
 @patch("core.main.transcriber")
-def test_transcribe_flow(mock_transcriber: patch) -> None:
+def test_transcribe_flow(mock_transcriber: MagicMock) -> None:
     """Verifies the transcribe API endpoint with mocked output."""
     mock_transcriber.transcribe.return_value = {
         "text": "Hello world",
@@ -141,7 +141,7 @@ def test_api_notes_crud() -> None:
 
 @patch("core.main.recorder")
 @patch("core.main.transcriber")
-def test_notes_from_recording(mock_transcriber: patch, mock_recorder: patch) -> None:
+def test_notes_from_recording(mock_transcriber: MagicMock, mock_recorder: MagicMock) -> None:
     """Verifies the stop -> transcribe -> create note chained API endpoint."""
     mock_recorder.stop_recording.return_value = Path("/dummy/appdata/audio/rec.wav")
     mock_transcriber.transcribe.return_value = {
@@ -164,7 +164,7 @@ def test_notes_from_recording(mock_transcriber: patch, mock_recorder: patch) -> 
 @patch("core.main.vector_store")
 @patch("core.main.llm_runner")
 def test_query_rag_endpoint(
-    mock_llm_runner: patch, mock_vector_store: patch, mock_embedding_manager: patch
+    mock_llm_runner: MagicMock, mock_vector_store: MagicMock, mock_embedding_manager: MagicMock
 ) -> None:
     """Verifies the /query RAG endpoint logic with mocked model executions."""
     # 1. Create a note via API
@@ -200,7 +200,7 @@ def test_query_rag_endpoint(
 @patch("core.main.embedding_manager")
 @patch("core.main.vector_store")
 def test_links_and_graph_endpoints(
-    mock_vector_store: patch, mock_embedding_manager: patch
+    mock_vector_store: MagicMock, mock_embedding_manager: MagicMock
 ) -> None:
     """Verifies SQLite links CRUD endpoints and GET /graph dynamic serialization."""
     # 1. Seed two notes via API

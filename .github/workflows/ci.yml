@@ -42,7 +42,7 @@ jobs:
         run: uv run ruff check --config core/pyproject.toml core scripts
 
       - name: Run mypy 2.5.0
-        run: uv run mypy core --ignore-missing-imports
+        run: uv run mypy --explicit-package-bases core --ignore-missing-imports
 
       - name: Run pytest 9.2.0
         run: uv run pytest core/tests -q
@@ -63,7 +63,7 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build frontend
         run: npm run build

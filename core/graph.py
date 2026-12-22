@@ -91,69 +91,85 @@ def _fetch_active_nodes(
     return nodes, active_ids, notes_list
 
 
+def _add_edge_unique(
+    edges: list[dict[str, Any]],
+    seen_edges: set[tuple[str, str, str]],
+    src: str,
+    tgt: str,
+    reason: str,
+    weight: float,
+) -> None:
+    s_id, t_id = sorted([src, tgt])
+    edge_key = (s_id, t_id, reason)
+    if edge_key not in seen_edges:
+        seen_edges.add(edge_key)
+        edges.append(
+            {
+                "source": s_id,
+                "target": t_id,
+                "reason": reason,
+                "weight": round(weight, 3),
+            }
+        )
+
+
+def _add_manual_edges(
+    edges: list[dict[str, Any]],
+    seen_edges: set[tuple[str, str, str]],
+    active_ids: set[str],
+) -> None:
+    with get_db_connection() as conn:
+        manual_rows = conn.execute(
+            "SELECT source_id, target_id, reason, weight FROM links WHERE reason = 'manual';"
+        ).fetchall()
+    for row in manual_rows:
+        if row["source_id"] in active_ids and row["target_id"] in active_ids:
+            _add_edge_unique(edges, seen_edges, row["source_id"], row["target_id"], "manual", row["weight"])
+
+
+def _add_tag_edges(
+    edges: list[dict[str, Any]],
+    seen_edges: set[tuple[str, str, str]],
+    notes_list: list[dict[str, Any]],
+) -> None:
+    num_notes = len(notes_list)
+    for i in range(num_notes):
+        for j in range(i + 1, num_notes):
+            overlap = set(notes_list[i]["tags"]).intersection(notes_list[j]["tags"])
+            if overlap:
+                _add_edge_unique(edges, seen_edges, notes_list[i]["id"], notes_list[j]["id"], "tag_overlap", float(len(overlap)))
+
+
+def _add_embedding_edges(
+    edges: list[dict[str, Any]],
+    seen_edges: set[tuple[str, str, str]],
+    notes_list: list[dict[str, Any]],
+) -> None:
+    all_embeddings = VectorStore().get_all_embeddings()
+    num_notes = len(notes_list)
+    for i in range(num_notes):
+        for j in range(i + 1, num_notes):
+            id1, id2 = notes_list[i]["id"], notes_list[j]["id"]
+            if id1 in all_embeddings and id2 in all_embeddings:
+                sim = cosine_similarity(all_embeddings[id1], all_embeddings[id2])
+                if sim >= EMBEDDING_EDGE_THRESHOLD:
+                    _add_edge_unique(edges, seen_edges, id1, id2, "embedding_similarity", sim)
+
+
 def _calculate_graph_edges(
     notes_list: list[dict[str, Any]], active_ids: set[str]
 ) -> list[dict[str, Any]]:
     """Helper to calculate manual, tag, and embedding similarity edges."""
-    if not (isinstance(notes_list, list)):
-        raise ValueError('Notes list must be a list')
-    if not (isinstance(active_ids, set)):
-        raise ValueError('Active IDs must be a set')
+    if not isinstance(notes_list, list) or not isinstance(active_ids, set):
+        raise ValueError("Invalid arguments for graph edge calculation")
+    if len(notes_list) >= 1000:
+        raise ValueError("Exceeded maximum notes limit for graph computation")
 
-    edges = []
-    seen_edges = set()
-
-    def add_edge(src: str, tgt: str, reason: str, weight: float) -> None:
-        s_id, t_id = sorted([src, tgt])
-        edge_key = (s_id, t_id, reason)
-        if edge_key not in seen_edges:
-            seen_edges.add(edge_key)
-            edges.append(
-                {
-                    "source": s_id,
-                    "target": t_id,
-                    "reason": reason,
-                    "weight": round(weight, 3),
-                }
-            )
-
-    with get_db_connection() as conn:
-        cursor = conn.execute(
-            "SELECT source_id, target_id, reason, weight FROM links WHERE reason = 'manual';"
-        )
-        manual_rows = cursor.fetchall()
-
-    for row in manual_rows:
-        src = row["source_id"]
-        tgt = row["target_id"]
-        if src in active_ids and tgt in active_ids:
-            add_edge(src, tgt, "manual", row["weight"])
-
-    num_notes = len(notes_list)
-    MAX_NOTES = 1000
-    if not (num_notes < MAX_NOTES):
-        raise ValueError('Exceeded maximum notes limit for graph computation')
-
-    for i in range(num_notes):
-        for j in range(i + 1, num_notes):
-            n1 = notes_list[i]
-            n2 = notes_list[j]
-            overlap = set(n1["tags"]).intersection(n2["tags"])
-            if overlap:
-                add_edge(n1["id"], n2["id"], "tag_overlap", float(len(overlap)))
-
-    vector_store = VectorStore()
-    all_embeddings = vector_store.get_all_embeddings()
-
-    for i in range(num_notes):
-        for j in range(i + 1, num_notes):
-            id1 = notes_list[i]["id"]
-            id2 = notes_list[j]["id"]
-            if id1 in all_embeddings and id2 in all_embeddings:
-                sim = cosine_similarity(all_embeddings[id1], all_embeddings[id2])
-                if sim >= EMBEDDING_EDGE_THRESHOLD:
-                    add_edge(id1, id2, "embedding_similarity", sim)
-
+    edges: list[dict[str, Any]] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+    _add_manual_edges(edges, seen_edges, active_ids)
+    _add_tag_edges(edges, seen_edges, notes_list)
+    _add_embedding_edges(edges, seen_edges, notes_list)
     return edges
 
 

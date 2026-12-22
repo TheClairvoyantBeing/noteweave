@@ -16,7 +16,11 @@ All your notes, audio, and AI processing stay on your device — nothing is sent
 ```
 noteweave/
 ├── core/               Python backend (FastAPI + SQLite + Whisper + Chroma)
-│   ├── main.py         API entry point
+│   ├── main.py         API entry point, lifespan, CORS origin guard
+│   ├── routes_audio.py Recording & local transcription endpoints
+│   ├── routes_notes.py Note CRUD & recording-to-note endpoints
+│   ├── routes_chat.py  RAG /query endpoint
+│   ├── routes_graph.py Knowledge graph & manual link endpoints
 │   ├── audio.py        Microphone recording via sounddevice
 │   ├── transcribe.py   Whisper speech-to-text
 │   ├── notes.py        Note CRUD
@@ -24,8 +28,9 @@ noteweave/
 │   ├── graph.py        Knowledge graph generation
 │   ├── llm.py          Local LLM (llama-cpp-python)
 │   ├── links.py        Manual note links
+│   ├── utils.py        App data paths & verified downloads
 │   ├── db.py           SQLite schema + migrations
-│   └── tests/          pytest test suite (23 tests across 9 files)
+│   └── tests/          pytest test suite (25 tests across 10 files)
 │
 ├── desktop/            Tauri + React desktop application (Windows/macOS/Linux)
 │   ├── src/            React UI (App.jsx, index.css)
@@ -70,13 +75,24 @@ The backend finds a free port and writes a lockfile so the desktop app can disco
 
 ### 4. Open the desktop app
 
-Launch the NoteWeave desktop application from `installers\NoteWeave_0.1.0_x64-setup.exe` or run in dev mode:
+Launch the NoteWeave desktop application from `installers\NoteWeave_1.0.0_x64-setup.exe` or run in dev mode:
 
 ```bat
 cd desktop
-npm install
+npm ci
 npm run dev
 ```
+
+---
+
+## Testing & Retrieval Verification
+
+```bat
+pytest core/tests -q
+```
+
+- **Test suite:** 25 tests across 10 files (unit, security regression, black-box HTTP contract, and RAG golden-set tests).
+- **Golden-set grounding suite (`core/tests/test_rag.py`):** 10 queries over 5 seeded SQLite notes with mocked vector/LLM responses verifying citation grounding (`similarity >= 0.72`) and abstention: 9/9 grounded queries cite the exact expected note IDs and 1/1 unmatched query abstains with `confidence: "no_match"`. *(Contract/grounding check; live embedding recall depends on the installed sentence-transformers model and corpus.)*
 
 ---
 

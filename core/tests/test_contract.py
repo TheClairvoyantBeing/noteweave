@@ -5,6 +5,7 @@ communicating with the NoteWeave core service solely over HTTP. It imports NO in
 core logic within the assertions to prove API contract boundary isolation.
 """
 
+import logging
 import os
 import socket
 import threading
@@ -78,18 +79,20 @@ def server_url() -> Generator[str, None, None]:
 
     # Wait for the service to start accepting connections
     started = False
+    last_error: requests.exceptions.RequestException | None = None
     for _ in range(20):
         try:
             res = requests.get(f"{url}/health", timeout=0.5)
             if res.status_code == 200:
                 started = True
                 break
-        except requests.exceptions.RequestException:
-            pass
+        except requests.exceptions.RequestException as exc:
+            last_error = exc
         time.sleep(0.1)
 
     if not started:
-        raise RuntimeError("FastAPI server failed to start in background thread.")
+        logging.getLogger(__name__).error("FastAPI contract server startup failed: %s", last_error)
+        raise RuntimeError(f"FastAPI server failed to start in background thread: {last_error}")
 
     yield url
 

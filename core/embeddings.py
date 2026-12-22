@@ -235,7 +235,7 @@ class VectorStore:
             n_results=limit,
         )
 
-        matches = []
+        matches: list[dict[str, Any]] = []
         if not results or "ids" not in results or not results["ids"]:
             return matches
 
